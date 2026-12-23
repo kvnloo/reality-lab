@@ -1,0 +1,31 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "kind": "effects",
+  "id": "ocean-effects",
+  "title": "What does moving the camera change?",
+  "question": "Which ocean outputs change when only the camera changes, and which when only time changes?",
+  "export": "step_frame",
+  "hex": "ocean.hex",
+  "outputs": {
+    "uniforms": [4739328, 64],
+    "hD0": [1572864, 1048576],
+    "sl0": [2621440, 524288],
+    "hD1": [3145728, 1048576],
+    "sl1": [4194304, 524288],
+    "Hmax": [4730880, 4096],
+    "Hmin": [4734976, 4096],
+    "tLUT": [5242880, 1048576],
+    "tCap": [6291456, 262144]
+  },
+  "worlds": {
+    "camera": { "t": [0, 10000], "from": [1080, 1080, "t", 0], "to": [[1080, 1080, "t", 2], [1080, 1080, "t", 4]] },
+    "time": { "t": [0, 10000], "from": [1080, 1080, "t", 0], "to": [[1080, 1080, "t+1", 0]] }
+  },
+  "candidates": {
+    "view-only": { "changes": ["uniforms"], "expect": { "camera": "HOLDS", "time": "REFUTED" } },
+    "view-and-waves": {
+      "changes": ["uniforms", "hD0", "sl0", "hD1", "sl1", "Hmax", "Hmin"],
+      "expect": { "camera": "REFUTED", "time": "HOLDS" }
+    }
+  }
+}

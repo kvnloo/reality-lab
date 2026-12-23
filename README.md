@@ -1,2 +1,157 @@
-# reality-lab
-Small executable WebAssembly experiments anyone can fork, break or improve, checked with zerolang
+# Reality Lab
+
+Small executable experiments that anyone can fork, break or improve.
+
+An experiment is a folder with a question, one or more worlds (assumptions), candidate implementations as
+hand-authored WebAssembly hex, and an oracle written separately from the spec. For these, `lab check` does three
+things for every candidate in every world:
+
+1. Asks `zero prove` whether the candidate meets the spec.
+2. Runs every input in the world through V8 and compares it with the oracle.
+3. If the proof fails, replays the solver's counterexample in V8 and in zerolang's interpreter.
+
+It exits 1 if the proof, the exhaustive run and the replay disagree, or if a verdict differs from the one the
+experiment expects.
+
+## Run it
+
+Needs Node 24, `z3`, and `zero` 0.17.0 or newer from the
+[zerolang releases](https://github.com/vercel-labs/zerolang/releases). Tested with the 0.17.0 release on an Apple silicon
+Mac.
+
+```sh
+ZERO=/path/to/zero node lab.mjs check experiments/frame-clock
+```
+
+Results are cached in `.lab/` under a hash of the tool, the runner, the candidate, the spec and the oracle, so an
+edit reruns only the cells it affects. Pass `--fresh` to ignore the cache. zerolang's own proof cache is never used.
+
+**Only run experiments you trust.** `oracle.mjs` is ordinary JavaScript and runs with your permissions.
+
+A compiled `zero` occasionally reports a refutation without its counterexample. `lab check` then asks again, up to
+three times in all, and shows the count as `asked`. If none arrives, the row fails.
+
+## Run it the way an agent does
+
+`zero mcp` lets a coding agent call zerolang's tools. With `--agent`, every proof goes through that server as well as
+the command line, and a row passes only if both give the same verdict for the same code, spec and proof conditions:
+
+```sh
+ZERO=/path/to/zero node lab.mjs check experiments/frame-clock --agent
+```
+
+`mcp.mjs` is the client. If you write your own, two things are easy to get wrong:
+
+- A refuted proof comes back with `isError: true`, just like a crash. Read `structuredContent.report.verdict`.
+- `ok: true` is not always a proof. With `solver: "none"` the verdict is `EMITTED` and nothing was solved.
+
+If the server refuses a call, stops, hangs or gives no verdict, the row is an `ERROR` with the reason, and the check
+exits 1. `test-agent.mjs` causes each of those, plus a server that lies and one that proves the wrong file. Replay
+still uses the command line, because `zero mcp` has no trace tool; for the same reason, `--agent` refuses effects
+and incremental experiments.
+
+## Two clocks
+
+A world is recorded at 25 samples per second and played at 24 frames per second. Which sample belongs to each frame?
+
+| Candidate | 12 s world | 24 s world |
+| --- | --- | --- |
+| `naive`: the frame number | refuted at frame 24 | refuted at frame 24 |
+| `short`: `f + (f * 171 >> 12)` | proved | refuted, 3 wrong frames, first at 527 |
+| `wide`: `f + (f * 2731 >> 16)` | proved | proved |
+
+`short` is correct until the world gets longer.
+
+## What does moving the camera change?
+
+`experiments/ocean-effects` runs zerolang's ocean example unmodified and asks which of its nine outputs change when
+only the camera changes, and which when only time changes. Each candidate is a claim: exactly these outputs change.
+
+| Claim | Camera changes | Time advances 1 ms |
+| --- | --- | --- |
+| `view-only`: the uniforms | holds, 20,000 pairs | refuted |
+| `view-and-waves`: the uniforms and six wave outputs | refuted | holds, 10,000 pairs |
+
+So a renderer that only moves the camera needs to upload 64 bytes, not the wave fields.
+
+This kind of experiment (`"kind": "effects"`) has no spec and no proof. `lab check` runs every pair in V8, then
+replays one pair per verdict from a cold start in V8 and in zerolang's interpreter, where every output byte must match.
+A fresh check takes about two minutes on an Apple silicon Mac. `test-effects.mjs` checks that wrong claims, a changed
+module and a wrong interpreter all fail; it takes about three.
+
+## Move one peg
+
+`experiments/peg-world` drops 32 marbles down a 32-by-16 pegboard. Each peg deflects a marble one column left or right.
+A world starts with a set of pegs and moves one peg at a time. Each candidate is a hand-authored WebAssembly module that
+updates the 32 landing columns after each move; `lab check` compares every move against a full recompute and an
+independent oracle, then replays one key move in V8 and in zerolang's interpreter, which also counts WebAssembly steps.
+
+| Candidate | `flat` (one row) | `two-row` (one bounce) | `cascade` (multi-bounce) |
+| --- | --- | --- | --- |
+| `full` (baseline, all 32 columns) | holds (14,904 steps) | holds (14,904 steps) | holds (14,904 steps) |
+| `column`: only old and new columns | holds (941 steps) | refuted at move 0 | refuted at move 0 |
+| `cone`: one neighbor each side | holds (1,906 steps) | holds (1,906 steps) | refuted at move 0 |
+| `tracked`: per-cell 32-bit hit mask | holds (2,342 steps) | holds (4,650 steps) | holds (6,958 steps) |
+
+Candidates marked `"incremental": true` must also execute strictly fewer WebAssembly steps than `full` on the replayed
+move (the move that changes the most outputs when a candidate holds). Copying `full` into an incremental candidate fails.
+`test-worlds.mjs` checks wrong claims, full-work cheats, stale hit masks, broken oracles, bad worlds and a wrong
+interpreter.
+
+## Fork it
+
+```sh
+export ZERO=/path/to/zero
+node lab.mjs fork experiments/frame-clock ../my-clock
+cd ../my-clock
+# change a candidate, add one to experiment.json, or change a world
+node lab.mjs record .
+```
+
+The fork is a folder that needs nothing else from this repository. `record` checks a clean copy of it and writes
+`result.json`: the verdicts, the hash of every file, the tools used, and which files changed since the fork. It writes
+nothing if the check fails, so if your change alters a verdict on purpose, update `expect` too. A counterexample to an
+existing candidate is as useful as a better candidate.
+
+Send someone the folder. They check it with their own copy of the engine:
+
+```sh
+node lab.mjs replay path/to/my-clock
+```
+
+`replay` runs everything again and exits 1 if any verdict or count differs. If a file changed after recording, it says
+which and runs nothing. A different `zero`, solver, Node or platform is listed but is not a failure. Markdown files are
+not part of the result, so notes can change.
+
+A matching replay means the result is reproducible, not that the experiment is safe or honest: whoever wrote the fork
+also wrote its oracle. Read `oracle.mjs` before you replay a stranger's fork, and don't run the engine files inside it.
+
+Open challenges:
+
+- Find the longest world in which `short` is still correct, and prove it.
+- Write a correct candidate with a smaller code section than `wide`.
+- Add a third clock: 30 samples per second played at 24 frames per second.
+- Beat `tracked`'s step count in `experiments/peg-world` (for instance by only retracing from `min(oy, ny)` downward instead of row 0).
+
+Our own answers to the first and third are in `solutions/`, kept apart so you can try them first.
+
+## Limits
+
+Proof experiments take one `i32` input and return one `i32`. The proof covers the sampling rule, not physical accuracy
+or a whole renderer.
+
+The ocean and peg-world results are checked on their declared worlds, not proved for all possible inputs. Ocean covers
+whole milliseconds of the 10-second loop at 1080 by 1080, from the default camera to each of the other two, and only the
+nine declared outputs. Peg-world checks every move in its three sequences and counts WebAssembly steps on one replayed
+move per world.
+
+## Contributing and tests
+
+See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
+test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, and `test-agent.mjs`).
+There is no CI yet, so run them locally. They have been run on an Apple silicon Mac, not on Linux.
+
+## License
+
+Apache License 2.0, in `LICENSE`. `experiments/ocean-effects/ocean.hex` is from zerolang, copyright Vercel, Inc., under
+the same license; see the `LICENSE` and `SOURCE.md` in that folder.

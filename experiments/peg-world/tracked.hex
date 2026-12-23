@@ -1,0 +1,90 @@
+0000: 00 61 73 6d                 ; magic \0asm
+0004: 01 00 00 00                 ; version 1
+0008: 01 0f                       ; type section, 15 bytes
+000a: 03                          ; 3 types:
+000b: 60 00 00                    ;   type 0: () -> ()
+000e: 60 04 7f 7f 7f 7f 00        ;   type 1: (i32, i32, i32, i32) -> ()
+0015: 60 01 7f 00                 ;   type 2: (i32) -> ()
+0019: 03 05                       ; function section, 5 bytes
+001b: 04 00 01 02 02              ; 4 funcs: build(0), move(1), record_col(2), clear_col(3)
+0020: 05 04                       ; memory section, 4 bytes
+0022: 01 01 01 01                 ; 1 memory, min 1 page, max 1 page
+0026: 07 19                       ; export section, 25 bytes
+0028: 03                          ; 3 exports:
+0029: 06 6d 65 6d 6f 72 79 02 00  ;   "memory" -> memory 0
+0032: 05 62 75 69 6c 64 00 00     ;   "build"  -> func 0
+003a: 04 6d 6f 76 65 00 01        ;   "move"   -> func 1
+0041: 0a c2 02                    ; code section, 322 bytes
+0044: 04                          ; 4 function bodies
+
+; func 0: build() -- zero hits[0..2047], then record every column 0..31
+0045: 33                          ; body 0, 51 bytes
+0046: 01 01 7f                    ; 1 local: i / col (i32)
+0049: 03 40                       ; loop (clear hits at mem[2048..4095])
+004b: 20 00 41 00 36 02 80 10     ;   i32.store align=2 off=2048 (i, 0)
+0053: 20 00 41 04 6a 22 00        ;   i = i + 4
+005a: 41 80 10 49 0d 00           ;   br_if 0 (i < 2048)
+0060: 0b                          ; end loop
+0061: 41 00 21 00                 ; col = 0
+0065: 03 40                       ; loop (record all 32 marbles)
+0067: 20 00 10 02                 ;   call record_col(col)
+006b: 20 00 41 01 6a 22 00        ;   col = col + 1
+0072: 41 20 49 0d 00              ;   br_if 0 (col < 32)
+0077: 0b 0b                       ; end loop, end func
+
+; func 1: move(ox, oy, nx, ny) -- recompute only marbles in hits[old] | hits[new]
+0079: 5b                          ; body 1, 91 bytes
+007a: 01 05 7f                    ; 5 locals: old_idx(4), new_idx(5), dir(6), dirty(7), col(8)
+007d: 20 01 41 05 74 20 00 6a 22 04  ; old_idx = (oy << 5) + ox
+0087: 2c 00 00 21 06              ; dir = grid[old_idx]
+008c: 20 04 41 00 3a 00 00        ; grid[old_idx] = 0
+0093: 20 03 41 05 74 20 02 6a 22 05  ; new_idx = (ny << 5) + nx
+009d: 20 06 3a 00 00              ; grid[new_idx] = dir
+00a2: 20 04 41 02 74 28 02 80 10  ; hits[old_idx << 2]
+00ab: 20 05 41 02 74 28 02 80 10  ; hits[new_idx << 2]
+00b4: 72 22 07                    ; dirty = hits[old] | hits[new], tee dirty
+00b7: 04 40                       ; if (dirty != 0)
+00b9: 03 40                       ;   loop
+00bb: 20 07 68 22 08              ;     col = i32.ctz(dirty), tee col
+00c0: 10 03                       ;     call clear_col(col)
+00c2: 20 08 10 02                 ;     call record_col(col)
+00c6: 20 07 20 07 41 01 6b 71     ;     dirty & (dirty - 1)
+00ce: 22 07 0d 00                 ;     local.tee dirty, br_if 0
+00d2: 0b                          ;   end loop
+00d3: 0b 0b                       ; end if, end func
+
+; func 2: record_col(col) -- trace marble col, write path, set hits bit, write out[col]
+00d5: 6e                          ; body 2, 110 bytes
+00d6: 01 05 7f                    ; 5 locals: x(1), y(2), bit(3), cell(4), addr(5)
+00d9: 20 00 21 01                 ; x = col
+00dd: 41 01 20 00 74 21 03        ; bit = 1 << col
+00e4: 03 40                       ; loop
+00e6: 20 00 41 04 74 20 02 6a     ;   (col << 4) + y
+00ee: 20 01 3a 00 80 08           ;   path[(col << 4) + y] = x  (mem[1024 + ...])
+00f4: 20 02 41 05 74 20 01 6a 22 04  ; cell = (y << 5) + x, tee cell
+00fe: 41 02 74 22 05              ;   addr = cell << 2, tee addr
+0103: 20 05 28 02 80 10           ;   hits[addr]  (mem[2048 + addr])
+0109: 20 03 72 36 02 80 10        ;   hits[addr] |= bit
+0110: 20 01 20 04 2c 00 00 6a 22 01  ; x = x + grid[cell], tee x
+011a: 41 00 20 01 41 00 4e 1b 22 01  ; x = (x >= 0) ? x : 0
+0124: 41 1f 20 01 41 1f 4c 1b 21 01  ; x = (x <= 31) ? x : 31
+012e: 20 02 41 01 6a 22 02        ;   y = y + 1
+0135: 41 10 49 0d 00              ;   br_if 0 (y < 16)
+013a: 0b                          ; end loop
+013b: 20 00 20 01 3a 00 80 04     ; out[col] = x  (mem[512 + col])
+0143: 0b                          ; end func
+
+; func 3: clear_col(col) -- clear bit (1 << col) from hits along old path[col]
+0144: 41                          ; body 3, 65 bytes
+0145: 01 03 7f                    ; 3 locals: y(1), inv_bit(2), addr(3)
+0148: 41 01 20 00 74 41 7f 73 21 02  ; inv_bit = (1 << col) ^ -1
+0152: 03 40                       ; loop
+0154: 20 01 41 05 74              ;   y << 5
+0159: 20 00 41 04 74 20 01 6a     ;   (col << 4) + y
+0161: 2d 00 80 08 6a              ;   (y << 5) + path[(col << 4) + y]
+0166: 41 02 74 22 03              ;   addr = cell << 2, tee addr
+016b: 20 03 28 02 80 10           ;   hits[addr]
+0171: 20 02 71 36 02 80 10        ;   hits[addr] &= inv_bit
+0178: 20 01 41 01 6a 22 01        ;   y = y + 1
+017f: 41 10 49 0d 00              ;   br_if 0 (y < 16)
+0184: 0b 0b                       ; end loop, end func

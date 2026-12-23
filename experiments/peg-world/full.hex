@@ -1,0 +1,54 @@
+0000: 00 61 73 6d                 ; magic \0asm
+0004: 01 00 00 00                 ; version 1
+0008: 01 0f                       ; type section, 15 bytes
+000a: 03                          ; 3 types:
+000b: 60 00 00                    ;   type 0: () -> ()
+000e: 60 04 7f 7f 7f 7f 00        ;   type 1: (i32, i32, i32, i32) -> ()
+0015: 60 01 7f 00                 ;   type 2: (i32) -> ()
+0019: 03 04                       ; function section, 4 bytes
+001b: 03 00 01 02                 ; 3 funcs: build(0), move(1), trace_col(2)
+001f: 05 04                       ; memory section, 4 bytes
+0021: 01 01 01 01                 ; 1 memory, min 1 page, max 1 page
+0025: 07 19                       ; export section, 25 bytes
+0027: 03                          ; 3 exports:
+0028: 06 6d 65 6d 6f 72 79 02 00  ;   "memory" -> memory 0
+0031: 05 62 75 69 6c 64 00 00     ;   "build"  -> func 0
+0039: 04 6d 6f 76 65 00 01        ;   "move"   -> func 1
+0040: 0a 89 01                    ; code section, 137 bytes
+0043: 03                          ; 3 function bodies
+
+; func 0: build() -- trace every column 0..31
+0044: 17                          ; body 0, 23 bytes
+0045: 01 01 7f                    ; 1 local: col (i32)
+0048: 03 40                       ; loop
+004a: 20 00 10 02                 ;   local.get col, call trace_col
+004e: 20 00 41 01 6a 22 00        ;   col = col + 1
+0055: 41 20 49 0d 00              ;   br_if 0 (col < 32)
+005a: 0b 0b                       ; end loop, end func
+
+; func 1: move(ox, oy, nx, ny) -- move one peg, then recompute all 32 columns
+005c: 2b                          ; body 1, 43 bytes
+005d: 01 03 7f                    ; 3 locals: old_idx(4), new_idx(5), dir(6)
+0060: 20 01 41 05 74 20 00 6a 22 04  ; old_idx = (oy << 5) + ox
+006a: 2c 00 00 21 06              ; dir = grid[old_idx]
+006f: 20 04 41 00 3a 00 00        ; grid[old_idx] = 0
+0076: 20 03 41 05 74 20 02 6a 22 05  ; new_idx = (ny << 5) + nx
+0080: 20 06 3a 00 00              ; grid[new_idx] = dir
+0085: 10 00                       ; call build (full recompute)
+0087: 0b                          ; end func
+
+; func 2: trace_col(col) -- drop marble from (col, 0) through 16 rows, write out[col]
+0088: 43                          ; body 2, 67 bytes
+0089: 01 02 7f                    ; 2 locals: x(1), y(2)
+008c: 20 00 21 01                 ; x = col
+0090: 03 40                       ; loop
+0092: 20 01                       ;   local.get x
+0094: 20 02 41 05 74 20 01 6a     ;   (y << 5) + x
+009c: 2c 00 00 6a 22 01           ;   x = x + grid[y*32+x], tee x
+00a2: 41 00 20 01 41 00 4e 1b 22 01  ; x = (x >= 0) ? x : 0
+00ac: 41 1f 20 01 41 1f 4c 1b 21 01  ; x = (x <= 31) ? x : 31
+00b6: 20 02 41 01 6a 22 02        ;   y = y + 1
+00bd: 41 10 49 0d 00              ;   br_if 0 (y < 16)
+00c2: 0b                          ; end loop
+00c3: 20 00 20 01 3a 00 80 04     ; out[col] = x  (mem[512 + col])
+00cb: 0b                          ; end func
