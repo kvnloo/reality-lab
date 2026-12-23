@@ -41,7 +41,7 @@ c.on("close", (x) => process.exit(x ?? 1));
 };
 try {
   // Same verdict from two separate runs, one without the agent path at all.
-  for (const [exp, count] of [["experiments/frame-clock", 6], ["solutions/longest-short", 2], ["solutions/clock-30-24", 4]]) {
+  for (const [exp, count] of [["experiments/frame-clock", 6], ["solutions/longest-short", 8], ["solutions/clock-30-24", 4]]) {
     const cli = lab(exp, ["--fresh"]), agent = lab(exp, ["--agent"]);
     assert.equal(cli.status, 0, cli.stderr);
     assert.equal(agent.status, 0, agent.stderr);

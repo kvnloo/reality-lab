@@ -133,7 +133,7 @@ Open challenges:
 - Add a third clock: 30 samples per second played at 24 frames per second.
 - Beat `tracked`'s step count in `experiments/peg-world` (for instance by only retracing from `min(oy, ny)` downward instead of row 0).
 
-Our own answers to the first and third are in `solutions/`, kept apart so you can try them first.
+Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 
 ## Limits
 

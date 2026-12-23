@@ -24,6 +24,21 @@ const run = (name, file, from, to) => {
   const out = JSON.parse(r.stdout);
   return { status: r.status, row: (c, w) => out.rows.find((x) => x.candidate === c && x.world === w) };
 };
+// Bytes in the code section, as declared by its own size field.
+const codeSize = (hex) => {
+  const wasm = join(root, `${n++}.wasm`);
+  const p = spawnSync(process.env.ZERO, ["pack", "--file", hex, "--out", wasm], { encoding: "utf8" });
+  assert.equal(p.status, 0, p.stderr || p.stdout);
+  const b = readFileSync(wasm);
+  const leb = (at) => { let v = 0, s = 0, c; do { c = b[at++]; v |= (c & 127) << s; s += 7; } while (c & 128); return [v, at]; };
+  for (let at = 8; at < b.length;) {
+    const [size, body] = leb(at + 1);
+    if (b[at] === 10) return size;
+    at = body + size;
+  }
+  assert.fail(`${hex}: no code section`);
+};
+const smallerThanWide = (hex) => assert.ok(codeSize(hex) < codeSize(join(here, "experiments/frame-clock/wide.hex")), "code section is not smaller than wide's");
 try {
   assert.equal(run("longest-short").status, 0, "unchanged longest-short passes");
   assert.equal(run("clock-30-24").status, 0, "unchanged clock-30-24 passes");
@@ -35,6 +50,19 @@ try {
   r = run("longest-short", "527.spec.json", '"v": 527', '"v": 528');
   assert.equal(r.status, 1, "a spec one frame longer than its world fails");
   assert.equal(r.row("short", "527 frames").verdict, "REFUTED");
+
+  const single = join(here, "solutions/longest-short/single.hex");
+  assert.equal(codeSize(single), 14);
+  smallerThanWide(single);
+  assert.throws(() => smallerThanWide(join(here, "experiments/frame-clock/short.hex")), /not smaller than wide's/, "an equal code section fails");
+  for (const w of ["288", "576"])
+    assert.deepEqual(JSON.parse(readFileSync(join(here, `solutions/longest-short/${w}.spec.json`), "utf8")),
+      JSON.parse(readFileSync(join(here, `experiments/frame-clock/${w}.spec.json`), "utf8")), "single is proved against the original specs");
+
+  r = run("longest-short", "single.hex", "41 ab 95 04 6c", "41 aa 95 04 6c");
+  assert.equal(r.status, 1, "a multiplier one lower fails");
+  assert.equal(r.row("single", "12s").verdict, "REFUTED");
+  assert.equal(r.row("single", "12s").firstWrong, 24);
 
   r = run("clock-30-24", "quarter.hex", "41 02 76", "41 03 76");
   assert.equal(r.status, 1, "a wrong shift fails");
