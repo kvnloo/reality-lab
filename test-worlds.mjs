@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 assert.ok(process.env.ZERO, "set ZERO to the zero binary");
@@ -39,10 +39,10 @@ const patchFile = (dir, file, from, to) => {
 };
 
 try {
-  test("control passes all 12 rows and incremental winners do less work than full", () => {
+  test("control passes all 15 rows and incremental winners do less work than full", () => {
     const r = run();
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.out.rows.length, 12);
+    assert.equal(r.out.rows.length, 15);
     assert.equal(r.row("column", "flat").verdict, "HOLDS");
     assert.equal(r.row("column", "two-row").verdict, "REFUTED");
     assert.equal(r.row("cone", "two-row").verdict, "HOLDS");
@@ -53,14 +53,14 @@ try {
       assert.equal(t.lessWork, true);
       assert.ok(t.steps < f.steps, `${w}: tracked (${t.steps}) < full (${f.steps})`);
     }
-    // Second run reuses all 12 cells; --fresh reruns all 12.
+    // Second run reuses all 15 cells; --fresh reruns all 15.
     const r2 = lab(["check", r.dir]);
     assert.equal(r2.status, 0);
     assert.equal(r2.out.ran, 0);
-    assert.equal(r2.out.reused, 12);
+    assert.equal(r2.out.reused, 15);
     const r3 = lab(["check", r.dir, "--fresh"]);
     assert.equal(r3.status, 0);
-    assert.equal(r3.out.ran, 12);
+    assert.equal(r3.out.ran, 15);
     assert.equal(r3.out.reused, 0);
   });
 
@@ -104,6 +104,73 @@ try {
     assert.ok(c.firstWrong.move > 0, `expected later-move failure, got move ${c.firstWrong.move}`);
     assert.equal(c.replay.sameBytes, true);
     assert.equal(c.replay.matchesFull, false);
+  });
+
+  const beatsTracked = (r) => {
+    for (const w of ["flat", "two-row", "cascade"]) {
+      const g = r.row("grouped", w), t = r.row("tracked", w);
+      assert.equal(g.verdict, "HOLDS");
+      assert.ok(g.steps < t.steps, `${w}: grouped (${g.steps}) is not below tracked (${t.steps})`);
+    }
+  };
+  test("grouped takes fewer steps than tracked in every world, and a copy of tracked does not", () => {
+    const r = run();
+    assert.equal(r.status, 0, r.stderr);
+    beatsTracked(r);
+    const copy = run((_, dir) => copyFileSync(join(dir, "tracked.hex"), join(dir, "grouped.hex")));
+    assert.throws(() => beatsTracked(copy), /is not below tracked/);
+  });
+
+  test("grouped forgetting marbles sent in by the next column fails", () => {
+    // Read hits[cell - 1] from empty memory past the table instead.
+    const r = run((_, dir) => patchFile(dir, "grouped.hex", "28 02 fc 0f 72", "28 02 fc 1f 72"));
+    assert.equal(r.status, 1);
+    assert.equal(r.row("grouped", "flat").verdict, "HOLDS");
+    assert.equal(r.row("grouped", "cascade").verdict, "REFUTED");
+  });
+
+  test("grouped leaving marbles on their old path fails", () => {
+    // In walk(), OR the group into hits instead of toggling it.
+    const r = run((_, dir) => patchFile(dir, "grouped.hex", "20 02 73 36 02 80 10", "20 02 72 36 02 80 10"));
+    assert.equal(r.status, 1);
+    assert.equal(r.row("grouped", "cascade").verdict, "REFUTED");
+  });
+
+  // The three worlds hardly touch the walls, so also compare grouped with the oracle on seeded random boards.
+  const oracle = (await import(pathToFileURL(join(here, "experiments/peg-world/oracle.mjs")))).default;
+  const randomBoards = (dir) => {
+    const wasm = join(root, `grouped-${n++}.wasm`);
+    const p = spawnSync(ZERO, ["pack", "--file", join(dir, "grouped.hex"), "--out", wasm], { encoding: "utf8" });
+    assert.equal(p.status, 0, p.stderr || p.stdout);
+    const module = new WebAssembly.Module(readFileSync(wasm));
+    let seed = 1, moves = 0;
+    const rnd = (k) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * k); };
+    for (let b = 0; b < 1000; b++) {
+      const e = new WebAssembly.Instance(module).exports, mem = new Uint8Array(e.memory.buffer);
+      const grid = new Uint8Array(512), pegs = [];
+      const cell = () => rnd(16) * 32 + (b % 4 ? rnd(32) : [0, 1, 30, 31][rnd(4)]); // every fourth board hugs the walls
+      for (let i = [10, 60, 400][b % 3]; i > 0; i--) { const c = cell(); if (!grid[c]) { grid[c] = rnd(2) ? 1 : 255; pegs.push(c); } }
+      const same = () => Buffer.from(grid).equals(mem.subarray(0, 512)) && Buffer.from(oracle(grid)).equals(mem.subarray(512, 544));
+      mem.set(grid); e.build();
+      if (!same()) return { wrong: true, board: b, moves };
+      for (let k = 0; k < 30; k++) {
+        const i = rnd(pegs.length), from = pegs[i], to = cell();
+        if (grid[to]) continue;
+        grid[to] = grid[from]; grid[from] = 0; pegs[i] = to;
+        e.move(from & 31, from >> 5, to & 31, to >> 5); moves++;
+        if (!same()) return { wrong: true, board: b, moves };
+      }
+    }
+    return { wrong: false, moves };
+  };
+  test("grouped matches the oracle on random boards, and a wall mistake does not", () => {
+    const good = randomBoards(copyExp());
+    assert.equal(good.wrong, false, JSON.stringify(good));
+    assert.ok(good.moves > 10000, `only ${good.moves} moves`);
+    // Forget marbles that a wall peg drops back into its own column: replace (to[cell] == nx) with 0.
+    const dir = copyExp();
+    patchFile(dir, "grouped.hex", "20 04 2d 00 80 0c 20 02 46  ;", "41 00 1a 41 00 1a 41 00 01  ;");
+    assert.equal(randomBoards(dir).wrong, true);
   });
 
   test("a candidate that forgets to update grid fails even if expect is cleared", () => {

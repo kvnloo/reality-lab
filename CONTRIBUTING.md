@@ -19,7 +19,7 @@ A counterexample or a harder world that breaks an existing candidate is as valua
    ```
 2. **Solve an open challenge.** See the open challenges in `README.md`. Keep challenge solutions separate from the
    original experiment folder when you want the challenge to stay open, or propose a new candidate if the experiment
-   invites direct competition (for example, beating `tracked`'s step count in `experiments/peg-world`).
+   invites direct competition (for example, beating `grouped`'s step count in `experiments/peg-world`).
 3. **Add a new experiment.** Put it in its own folder under `experiments/<name>/` with `experiment.json`
    (`"schema": "reality-lab-experiment-v0"`). The engine supports three kinds:
    - **Function proofs** (omit `"kind"`): `i32 -> i32` WebAssembly exports proved with `zero prove`, checked exhaustively

@@ -121,6 +121,11 @@
       "hex": "tracked.hex",
       "incremental": true,
       "expect": { "flat": "HOLDS", "two-row": "HOLDS", "cascade": "HOLDS" }
+    },
+    "grouped": {
+      "hex": "grouped.hex",
+      "incremental": true,
+      "expect": { "flat": "HOLDS", "two-row": "HOLDS", "cascade": "HOLDS" }
     }
   }
 }
