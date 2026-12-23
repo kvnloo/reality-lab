@@ -30,6 +30,9 @@ A counterexample or a harder world that breaks an existing candidate is as valua
      and `oracle.mjs`, replayed cold in V8 and `zero trace`, requiring strictly fewer WebAssembly steps for candidates
      marked `"incremental": true`.
 
+   When you add an experiment or test script, add it to `.github/workflows/ci.yml` as well (`test-clone.mjs` checks that
+   every experiment, solution and `test-*.mjs` file is wired into CI).
+
 ## Rules
 
 - **Hand-authored WebAssembly bytes only.** Every `.hex` file must be authored directly as commented hex bytes, matching
@@ -63,11 +66,12 @@ node lab.mjs check experiments/peg-world --fresh
 node lab.mjs check solutions/longest-short --fresh
 node lab.mjs check solutions/clock-30-24 --fresh
 
-# Run the negative-case test suites
+# Run the negative-case test suites and fresh-clone verification
 node test-solutions.mjs
 node test-share.mjs
 node test-worlds.mjs
 node test-effects.mjs
+node test-clone.mjs
 
 # Prove through `zero mcp`
 node lab.mjs check experiments/frame-clock --agent

@@ -148,8 +148,8 @@ move per world.
 ## Contributing and tests
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
-test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, and `test-agent.mjs`).
-There is no CI yet, so run them locally. They have been run on an Apple silicon Mac, not on Linux.
+test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-agent.mjs`, and
+`test-clone.mjs`). GitHub Actions runs all of them in `.github/workflows/ci.yml`.
 
 ## License
 
