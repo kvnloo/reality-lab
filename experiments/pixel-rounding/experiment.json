@@ -1,0 +1,54 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "id": "pixel-rounding",
+  "title": "Rounding a pixel",
+  "question": "Blending multiplies 8-bit values, then divides by 255 and rounds to nearest. Which shortcuts without a division are exact for one product, and which are still exact for a sum of four?",
+  "export": "sample",
+  "oracle": "oracle.mjs",
+  "worlds": {
+    "one product": {
+      "spec": "65026.spec.json",
+      "domain": [
+        0,
+        65026
+      ]
+    },
+    "four products": {
+      "spec": "260101.spec.json",
+      "domain": [
+        0,
+        260101
+      ]
+    }
+  },
+  "candidates": {
+    "one-shift": {
+      "hex": "one-shift.hex",
+      "expect": {
+        "one product": "REFUTED",
+        "four products": "REFUTED"
+      }
+    },
+    "two-shift": {
+      "hex": "two-shift.hex",
+      "expect": {
+        "one product": "PROVED",
+        "four products": "REFUTED"
+      }
+    },
+    "three-shift": {
+      "hex": "three-shift.hex",
+      "expect": {
+        "one product": "PROVED",
+        "four products": "REFUTED"
+      }
+    },
+    "multiply": {
+      "hex": "multiply.hex",
+      "expect": {
+        "one product": "PROVED",
+        "four products": "PROVED"
+      }
+    }
+  }
+}
