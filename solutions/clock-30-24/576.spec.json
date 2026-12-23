@@ -1,0 +1,62 @@
+{
+  "schema": "zerolang-spec-v1",
+  "params": [
+    {
+      "name": "frame",
+      "kind": "int",
+      "sort": "u32"
+    }
+  ],
+  "returns": [
+    {
+      "name": "index",
+      "sort": "u32"
+    }
+  ],
+  "requires": [
+    {
+      "op": "ult",
+      "a": {
+        "op": "param",
+        "name": "frame"
+      },
+      "b": {
+        "op": "lit",
+        "sort": "u32",
+        "v": 576
+      }
+    }
+  ],
+  "ensures": [
+    {
+      "op": "mem_unchanged_all"
+    },
+    {
+      "op": "eq",
+      "a": {
+        "op": "result",
+        "name": "index"
+      },
+      "b": {
+        "op": "udiv",
+        "a": {
+          "op": "mul",
+          "a": {
+            "op": "param",
+            "name": "frame"
+          },
+          "b": {
+            "op": "lit",
+            "sort": "u32",
+            "v": 30
+          }
+        },
+        "b": {
+          "op": "lit",
+          "sort": "u32",
+          "v": 24
+        }
+      }
+    }
+  ]
+}

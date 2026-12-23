@@ -1,0 +1,33 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "id": "longest-short",
+  "title": "The longest world for short",
+  "question": "Counting from frame 0, what is the longest 25-to-24 world in which short is always correct?",
+  "export": "sample",
+  "oracle": "oracle.mjs",
+  "worlds": {
+    "527 frames": {
+      "spec": "527.spec.json",
+      "domain": [
+        0,
+        527
+      ]
+    },
+    "528 frames": {
+      "spec": "528.spec.json",
+      "domain": [
+        0,
+        528
+      ]
+    }
+  },
+  "candidates": {
+    "short": {
+      "hex": "short.hex",
+      "expect": {
+        "527 frames": "PROVED",
+        "528 frames": "REFUTED"
+      }
+    }
+  }
+}

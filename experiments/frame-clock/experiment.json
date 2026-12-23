@@ -1,0 +1,47 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "id": "frame-clock",
+  "title": "Two clocks",
+  "question": "A world is recorded at 25 samples per second and played at 24 frames per second. Which sample belongs to each frame?",
+  "export": "sample",
+  "oracle": "oracle.mjs",
+  "worlds": {
+    "12s": {
+      "spec": "288.spec.json",
+      "domain": [
+        0,
+        288
+      ]
+    },
+    "24s": {
+      "spec": "576.spec.json",
+      "domain": [
+        0,
+        576
+      ]
+    }
+  },
+  "candidates": {
+    "naive": {
+      "hex": "naive.hex",
+      "expect": {
+        "12s": "REFUTED",
+        "24s": "REFUTED"
+      }
+    },
+    "short": {
+      "hex": "short.hex",
+      "expect": {
+        "12s": "PROVED",
+        "24s": "REFUTED"
+      }
+    },
+    "wide": {
+      "hex": "wide.hex",
+      "expect": {
+        "12s": "PROVED",
+        "24s": "PROVED"
+      }
+    }
+  }
+}
