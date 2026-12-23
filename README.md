@@ -138,7 +138,7 @@ Open challenges:
 - Add a third clock: 30 samples per second played at 24 frames per second.
 - Beat `grouped`'s step counts in `experiments/peg-world`.
 
-Our own answers to the first and third are in `solutions/`, kept apart so you can try them first.
+Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 
 ## Limits
 
