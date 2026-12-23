@@ -92,11 +92,16 @@ independent oracle, then replays one key move in V8 and in zerolang's interprete
 | `column`: only old and new columns | holds (941 steps) | refuted at move 0 | refuted at move 0 |
 | `cone`: one neighbor each side | holds (1,906 steps) | holds (1,906 steps) | refuted at move 0 |
 | `tracked`: per-cell 32-bit hit mask | holds (2,342 steps) | holds (4,650 steps) | holds (6,958 steps) |
+| `grouped`: marbles that hit one peg move together | holds (220 steps) | holds (271 steps) | holds (264 steps) |
 
 Candidates marked `"incremental": true` must also execute strictly fewer WebAssembly steps than `full` on the replayed
 move (the move that changes the most outputs when a candidate holds). Copying `full` into an incremental candidate fails.
 `test-worlds.mjs` checks wrong claims, full-work cheats, stale hit masks, broken oracles, bad worlds and a wrong
-interpreter.
+interpreter. It also compares `grouped` with the oracle on 1,000 random boards.
+
+`grouped` is not cheaper on every possible move. When no marble hits the old or new cell, `tracked` stops after 31 steps
+and `grouped` still takes over 100. On very crowded boards it can lose other moves too: we saw 1,195 against 1,188 with
+500 pegs. Its `build` also indexes every peg, and the table counts only moves.
 
 ## Fork it
 
@@ -131,7 +136,7 @@ Open challenges:
 - Find the longest world in which `short` is still correct, and prove it.
 - Write a correct candidate with a smaller code section than `wide`.
 - Add a third clock: 30 samples per second played at 24 frames per second.
-- Beat `tracked`'s step count in `experiments/peg-world` (for instance by only retracing from `min(oy, ny)` downward instead of row 0).
+- Beat `grouped`'s step counts in `experiments/peg-world`.
 
 Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 

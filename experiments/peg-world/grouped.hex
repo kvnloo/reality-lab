@@ -1,0 +1,152 @@
+; Marbles that hit the same peg share one path from there on, so move them as one group.
+; Memory: grid mem[0..511], out mem[512..543],
+;   rows[x]    mem[1028 + 4x]     bit y is set when a peg sits at (x, y); the words at 1024 and 1156 stay 0
+;   to[cell]   mem[1536 + cell]   the column a marble leaves this peg in, already clamped to 0..31
+;   hits[cell] mem[2048 + 4cell]  the marbles that hit this peg (only meaningful where a peg is)
+0000: 00 61 73 6d                 ; magic \0asm
+0004: 01 00 00 00                 ; version 1
+0008: 01 12                       ; type section, 18 bytes
+000a: 03                          ; 3 types:
+000b: 60 00 00                    ;   type 0: () -> ()
+000e: 60 04 7f 7f 7f 7f 00        ;   type 1: (i32, i32, i32, i32) -> ()
+0015: 60 03 7f 7f 7f 01 7f        ;   type 2: (i32, i32, i32) -> (i32)
+001c: 03 05                       ; function section, 5 bytes
+001e: 04 00 01 01 02              ; 4 funcs: build(0), move(1), reroute(2), walk(3)
+0023: 05 04                       ; memory section, 4 bytes
+0025: 01 01 01 01                 ; 1 memory, min 1 page, max 1 page
+0029: 07 19                       ; export section, 25 bytes
+002b: 03                          ; 3 exports:
+002c: 06 6d 65 6d 6f 72 79 02 00  ;   "memory" -> memory 0
+0035: 05 62 75 69 6c 64 00 00     ;   "build"  -> func 0
+003d: 04 6d 6f 76 65 00 01        ;   "move"   -> func 1
+0044: 0a 8a 05                    ; code section, 650 bytes
+0047: 04                          ; 4 function bodies
+
+; func 0: build() -- clear mem[1024..4095], index every peg, then drop all 32 marbles
+0048: 90 01                       ; body 0, 144 bytes
+004a: 01 03 7f                    ; 3 locals: i / col(0), x(1), d(2)
+004d: 03 40                       ; loop (clear)
+004f: 20 00 41 00 36 02 80 08     ;   i32.store align=2 off=1024 (i, 0)
+0057: 20 00 41 04 6a 22 00        ;   i = i + 4
+005e: 41 80 18 49 0d 00           ;   br_if 0 (i < 3072)
+0064: 0b                          ; end loop
+0065: 41 00 21 00                 ; i = 0
+0069: 03 40                       ; loop (every cell)
+006b: 20 00 2c 00 00 22 02        ;   d = grid[i], tee d
+0072: 04 40                       ;   if (d != 0)
+0074: 20 00                       ;     i (address for to[i])
+0076: 20 00 41 1f 71 22 01        ;     x = i & 31, tee x
+007d: 20 02 6a 22 02              ;     d = x + d, tee d
+0082: 20 02 41 05 75 6b           ;     d - (d >> 5): -1 becomes 0, 32 becomes 31
+0088: 3a 00 80 0c                 ;     to[i] = clamped column  (mem[1536 + i])
+008c: 20 01 41 02 74 22 01        ;     x = x << 2, tee x
+0093: 20 01 28 02 84 08           ;     rows[x]  (mem[1028 + x])
+0099: 41 01 20 00 41 05 76 74     ;     1 << (i >> 5)
+00a1: 72 36 02 84 08              ;     rows[x] |= 1 << y
+00a6: 0b                          ;   end if
+00a7: 20 00 41 01 6a 22 00        ;   i = i + 1
+00ae: 41 80 04 49 0d 00           ;   br_if 0 (i < 512)
+00b4: 0b                          ; end loop
+00b5: 41 00 21 00                 ; col = 0
+00b9: 03 40                       ; loop (every marble)
+00bb: 20 00 20 00 41 7f 41 01 20 00 74 10 03  ; col, walk(col, -1, 1 << col)
+00c8: 3a 00 80 04                 ;   out[col] = result  (mem[512 + col])
+00cc: 20 00 41 01 6a 22 00        ;   col = col + 1
+00d3: 41 20 49 0d 00              ;   br_if 0 (col < 32)
+00d8: 0b 0b                       ; end loop, end func
+
+; func 1: move(ox, oy, nx, ny) -- take the peg out and reroute its group, then put it back and reroute the new group
+00da: f9 02                       ; body 1, 377 bytes
+00dc: 01 06 7f                    ; 6 locals: cell(4), dir(5), group(6), a(7), range(8), m / t(9)
+00df: 20 01 41 05 74 20 00 6a 22 04  ; cell = (oy << 5) + ox, tee cell
+00e9: 2c 00 00 21 05              ; dir = grid[cell]
+00ee: 20 04 41 00 3a 00 00        ; grid[cell] = 0
+00f5: 20 00 41 02 74 22 07        ; a = ox << 2, tee a
+00fc: 20 07 28 02 84 08           ; rows[ox]
+0102: 41 01 20 01 74 73           ; rows[ox] ^ (1 << oy)
+0108: 36 02 84 08                 ; store rows[ox]
+010c: 20 04 41 02 74 28 02 80 10 22 06  ; group = hits[cell], tee group
+0117: 04 40                       ; if (group != 0)
+0119: 20 04 2d 00 80 0c           ;   to[cell]: where the peg used to send them
+011f: 20 00                       ;   ox: where they fall now
+0121: 41 7e 20 01 74              ;   -2 << oy: only rows below oy
+0126: 20 06 10 02                 ;   call reroute(to[cell], ox, rows below, group)
+012a: 0b                          ; end if
+
+; Which marbles pass through (nx, ny) now? Look up column nx to the nearest peg above, if any.
+012b: 41 01 20 03 74 41 01 6b 22 08  ; range = (1 << ny) - 1: rows above ny
+0135: 20 02 41 02 74 22 07        ; a = nx << 2, tee a
+013c: 28 02 84 08 71 22 09        ; m = rows[nx] & range, tee m
+0143: 04 7f                       ; if (m != 0): that peg only sends marbles here from a wall
+0145: 20 09 67 41 1f 73 41 05 74 20 02 6a 22 04  ; cell = ((31 ^ clz(m)) << 5) + nx, tee cell
+0153: 41 02 74 28 02 80 10        ;   hits[cell]
+015a: 41 00                       ;   0
+015c: 20 04 2d 00 80 0c 20 02 46  ;   to[cell] == nx
+0165: 1b                          ;   select
+0166: 05                          ; else: nothing above, so marble nx itself falls here
+0167: 41 01 20 02 74              ;   1 << nx
+016c: 0b                          ; end if
+016d: 21 06                       ; group = result
+016f: 20 08 41 80 80 80 80 78 20 09 41 01 72 67 75 71 21 08  ; range &= 0x80000000 >> clz(m | 1), signed shift
+
+; Add the marbles that pegs in column nx - 1 send right into this stretch.
+0181: 20 07 28 02 80 08 20 08 71 22 09  ; m = rows[nx - 1] & range, tee m  (mem[1024 + a])
+018c: 04 40                       ; if (m != 0)
+018e: 03 40                       ;   loop
+0190: 20 09 68 41 05 74 20 02 6a 22 04  ; cell = (ctz(m) << 5) + nx, tee cell
+019b: 2d 00 ff 0b 20 02 46        ;     to[cell - 1] == nx  (mem[1535 + cell])
+01a2: 04 40                       ;     if
+01a4: 20 06 20 04 41 02 74 28 02 fc 0f 72 21 06  ; group |= hits[cell - 1]  (mem[2044 + 4cell])
+01b2: 0b                          ;     end if
+01b3: 20 09 20 09 41 01 6b 71 22 09 0d 00  ; m = m & (m - 1), tee m, br_if 0
+01bf: 0b 0b                       ; end loop, end if
+
+; Add the marbles that pegs in column nx + 1 send left into this stretch.
+01c1: 20 07 28 02 88 08 20 08 71 22 09  ; m = rows[nx + 1] & range, tee m  (mem[1032 + a])
+01cc: 04 40                       ; if (m != 0)
+01ce: 03 40                       ;   loop
+01d0: 20 09 68 41 05 74 20 02 6a 22 04  ; cell = (ctz(m) << 5) + nx, tee cell
+01db: 2d 00 81 0c 20 02 46        ;     to[cell + 1] == nx  (mem[1537 + cell])
+01e2: 04 40                       ;     if
+01e4: 20 06 20 04 41 02 74 28 02 84 10 72 21 06  ; group |= hits[cell + 1]  (mem[2052 + 4cell])
+01f2: 0b                          ;     end if
+01f3: 20 09 20 09 41 01 6b 71 22 09 0d 00  ; m = m & (m - 1), tee m, br_if 0
+01ff: 0b 0b                       ; end loop, end if
+
+; Put the peg down.
+0201: 20 03 41 05 74 20 02 6a 22 04  ; cell = (ny << 5) + nx, tee cell
+020b: 20 05 3a 00 00              ; grid[cell] = dir
+0210: 20 04 20 02 20 05 6a 22 09 20 09 41 05 75 6b 22 09  ; cell, t = nx + dir, t = t - (t >> 5), tee t
+0221: 3a 00 80 0c                 ; to[cell] = t
+0225: 20 07 20 07 28 02 84 08 41 01 20 03 74 73 36 02 84 08  ; rows[nx] ^= 1 << ny
+0237: 20 04 41 02 74 20 06 36 02 80 10  ; hits[cell] = group
+0242: 20 06 04 40                 ; if (group != 0)
+0246: 20 02 20 09 41 7e 20 03 74 20 06 10 02  ; call reroute(nx, t, -2 << ny, group)
+0253: 0b 0b                       ; end if, end func
+
+; func 2: reroute(from, into, below, group) -- take group off one path, put it on another, update out
+0255: 30                          ; body 2, 48 bytes
+0256: 00                          ; 0 locals
+0257: 20 00 20 02 20 03 10 03     ; walk(from, below, group): toggles the group off
+025f: 20 01 20 02 20 03 10 03 22 01  ; into = walk(into, below, group): toggles it on, tee into
+0269: 47 04 40                    ; if (the two landing columns differ)
+026c: 03 40                       ;   loop
+026e: 20 03 68 20 01 3a 00 80 04  ;     out[ctz(group)] = into  (mem[512 + ...])
+0277: 20 03 20 03 41 01 6b 71 22 03 0d 00  ; group = group & (group - 1), tee group, br_if 0
+0283: 0b 0b 0b                    ; end loop, end if, end func
+
+; func 3: walk(x, below, group) -> landing column -- jump from peg to peg, toggling group in each hits[]
+0286: 4a                          ; body 3, 74 bytes
+0287: 01 03 7f                    ; 3 locals: y(3), cell(4), addr(5)
+028a: 03 40                       ; loop
+028c: 20 00 41 02 74 28 02 84 08  ;   rows[x]
+0295: 20 01 71 22 03              ;   y = rows[x] & below, tee y
+029a: 04 40                       ;   if (a peg is left in this column)
+029c: 20 03 68 22 03 41 05 74 20 00 6a 22 04  ; y = ctz(y), cell = (y << 5) + x, tee cell
+02a9: 41 02 74 22 05              ;     addr = cell << 2, tee addr
+02ae: 20 05 28 02 80 10 20 02 73 36 02 80 10  ; hits[addr] ^= group
+02bb: 20 04 2d 00 80 0c 21 00     ;     x = to[cell]
+02c3: 41 7e 20 03 74 21 01        ;     below = -2 << y
+02ca: 0c 01                       ;     br 1 (loop)
+02cc: 0b 0b                       ; end if, end loop
+02ce: 20 00 0b                    ; x, end func
