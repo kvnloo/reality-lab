@@ -198,6 +198,19 @@ A path like `a/../b` has several unusual bytes, so the world lists some under `a
 experiment also sets `"solver": "bitwuzla"`. With `last-four`, zerolang's own choice of solver gave no verdict in 60 seconds, and
 Bitwuzla alone takes less than one. `test-dotdot.mjs` checks both settings, and that wrong claims, candidates and oracles fail.
 
+A proof is only as good as its spec. `weak.spec.json`, in the same folder, asks only that the answer is 0 or 1, and 0 for an empty
+path. That is true, but it leaves out the rule about `..`, and zerolang then proves both wrong candidates for paths up to 16 bytes:
+
+| Candidate | `16.spec.json`, the whole rule | `weak.spec.json` | `lab check` with the weak spec |
+| --- | --- | --- | --- |
+| `last-four` | proved | proved | fails |
+| `any-two-dots` | refuted | proved | fails |
+| `between-slashes` | refuted | proved | fails |
+
+`lab check` fails all three because, for a sample of strings, it asks the spec about the oracle's answer and its opposite, and
+this spec accepts both. So a weak spec can be caught even when the candidate is right, but a gap that no sampled string shows
+would be missed. To see it, fork the experiment and change `16.spec.json` to `weak.spec.json` in `experiment.json`.
+
 ## Fork it
 
 ```sh

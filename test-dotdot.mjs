@@ -71,6 +71,25 @@ try {
   fails("a wrong claim", small("any-two-dots", null, (d) => claim(d, "any-two-dots", "PROVED")), [/expects PROVED, but the result is REFUTED/, /\(bytes 2e2e2e\): V8 returns 1, the oracle says 0$/]);
   fails("a start that is not a slash", small("last-four", null, (d) => swap(d, "last-four.hex", "41 2f 21 03", "41 2e 21 03")), [/expects PROVED, but the result is REFUTED/, /\(bytes 2e2e\): V8 returns 0, the oracle says 1/]);
 
+  // weak.spec.json asks only for 0 or 1, and 0 for an empty path. Under it zero proves the wrong candidates too, and claiming PROVED
+  // does not get them past `lab check`. The same files with 16.spec.json are refuted.
+  const under = (candidate, spec) => copy((d) => edit(d, "experiment.json", (e) => {
+    const c = e.candidates[candidate], w = e.worlds["up to 16 bytes"];
+    e.candidates = { [candidate]: { ...c, expect: { "up to 16 bytes": "PROVED" } } };
+    e.worlds = { "up to 16 bytes": { ...w, spec } };
+  }));
+  const specDiffers = /the spec and the oracle disagree in 4243 of 8490 cases, first answer 1 for length 1 at address 0 \(bytes 2e\): the spec accepts it, the oracle does not$/;
+  for (const [candidate, wrong, first] of [["between-slashes", 120, "2e2e"], ["any-two-dots", 134604, "2e2e2e"]]) {
+    const weak = fails(`${candidate} is proved under the weak spec`, under(candidate, "weak.spec.json"),
+      [/: the proof passed, but V8 and the oracle differ for /, specDiffers]);
+    assert.deepEqual([weak.verdict, weak.wrong, weak.firstWrong.bytes, weak.spec.wrong], ["PROVED", wrong, first, 4243]);
+    const full = fails(`${candidate} is refuted under the full spec`, under(candidate, "16.spec.json"), [/expects PROVED, but the result is REFUTED/]);
+    assert.deepEqual([full.verdict, full.wrong, full.firstWrong.bytes, full.spec.wrong], ["REFUTED", wrong, first, 0]);
+  }
+  // A right candidate gives V8 nothing to find, so only the comparison of spec and oracle shows that its proof says too little.
+  const right = fails("a right candidate under the weak spec", under("last-four", "weak.spec.json"), [/^FAILED last-four in up to 16 bytes: the spec and the oracle disagree/, specDiffers]);
+  assert.deepEqual([right.verdict, right.wrong], ["PROVED", 0]);
+
   // Nothing but "/../" shows a mistake that needs two slashes, and only `also` has such a path. Each case is run without it and with it.
   const twoSlashes = ["/../"];
   const blind = (d) => { swap(d, "oracle.mjs", "=> ", "=> bytes.toString() === \"/../\" ? 0 : "); };
