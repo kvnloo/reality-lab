@@ -50,29 +50,12 @@ jobs:
           sudo install -m 0755 "$BW_BIN" /usr/local/bin/bitwuzla
           bitwuzla --version | grep -qx "0.11.1"
 
-      - name: Check every experiment and solution fresh
+      - name: Check every experiment and solution fresh, then run the test suites
         env:
           ZERO: /usr/local/bin/zero
         run: |
           set -euo pipefail
-          node lab.mjs check experiments/frame-clock --fresh
-          node lab.mjs check experiments/ocean-effects --fresh
-          node lab.mjs check experiments/peg-world --fresh
-          node lab.mjs check experiments/pixel-rounding --fresh
-          node lab.mjs check solutions/longest-short --fresh
-          node lab.mjs check solutions/clock-30-24 --fresh
-
-      - name: Run test suites and fresh-clone check
-        env:
-          ZERO: /usr/local/bin/zero
-        run: |
-          set -euo pipefail
-          node test-solutions.mjs
-          node test-share.mjs
-          node test-worlds.mjs
-          node test-effects.mjs
-          node test-pixels.mjs
-          node test-clone.mjs
+          node ci.mjs verify
 
   agent:
     name: Verify agent path (zero mcp v0.17.0)
@@ -115,8 +98,4 @@ jobs:
           ZERO: /usr/local/bin/zero
         run: |
           set -euo pipefail
-          node lab.mjs check experiments/frame-clock --agent
-          node lab.mjs check experiments/pixel-rounding --agent
-          node lab.mjs check solutions/longest-short --agent
-          node lab.mjs check solutions/clock-30-24 --agent
-          node test-agent.mjs
+          node ci.mjs agent
