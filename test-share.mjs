@@ -94,33 +94,47 @@ try {
     assert.deepEqual(r.otherTools.map((t) => t.tool), ["zeroSha256"]);
   });
 
-  // A stand-in zero that removes the counterexample from the first `drops` proofs, as the compiled one sometimes does.
-  const forgetful = (drops) => {
-    const z = join(root, `zero-drops-${drops}.mjs`), count = join(root, `drops-${drops}`);
+  // A stand-in zero that removes the counterexample from the refutations `drop` picks by number, as the compiled one
+  // sometimes does by itself. A real loss underneath is asked again here, so the engine sees only the planned losses and
+  // the exact counts below cannot fail by chance.
+  const standIn = (drop, under = ZERO) => {
+    const id = n++, z = join(root, `zero-${id}.mjs`), count = join(root, `count-${id}`);
     writeFileSync(z, `#!${process.execPath}
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-const r = spawnSync(${JSON.stringify(ZERO)}, process.argv.slice(2), { encoding: "utf8" });
-const n = existsSync(${JSON.stringify(count)}) ? Number(readFileSync(${JSON.stringify(count)}, "utf8")) : 0;
+const ask = () => spawnSync(${JSON.stringify(under)}, process.argv.slice(2), { encoding: "utf8" });
+const refuted = (r) => process.argv.includes("prove") && JSON.parse(r.stdout).verdict === "REFUTED";
+let r = ask();
+for (let i = 1; i < 5 && refuted(r) && !JSON.parse(r.stdout).counterexample; i++) r = ask();
 let out = r.stdout;
-if (process.argv.includes("prove") && n < ${drops}) {
+if (refuted(r)) {
+  const n = existsSync(${JSON.stringify(count)}) ? Number(readFileSync(${JSON.stringify(count)}, "utf8")) : 0;
   writeFileSync(${JSON.stringify(count)}, String(n + 1));
-  out = JSON.stringify({ ...JSON.parse(out), counterexample: null });
+  if ((${drop})(n)) out = JSON.stringify({ ...JSON.parse(out), counterexample: null });
 }
 process.stdout.write(out);
 process.exitCode = r.status;
 `, { mode: 0o755 });
     return z;
   };
-  test("a missing counterexample is asked for again, and that is shown", () => {
-    const r = lab(fork, ["check", ".", "--fresh"], { zero: forgetful(2) });
+  const shown = (zero) => {
+    const r = lab(fork, ["check", ".", "--fresh"], { zero });
     assert.equal(r.status, 0);
     assert.equal(r.rows[0].asked, 3);
     assert.equal(r.rows[0].replay.input >= 24, true);
     assert.ok(r.rows.slice(1).every((x) => !("asked" in x)));
+  };
+  test("a missing counterexample is asked for again, and that is shown", () => shown(standIn((n) => n < 2)));
+  test("a zero that loses counterexamples by itself does not change those counts", () => {
+    const flaky = standIn((n) => n % 2 === 0);
+    // Used directly, it makes other rows ask twice.
+    const r = lab(fork, ["check", ".", "--fresh"], { zero: flaky });
+    assert.equal(r.status, 0);
+    assert.ok(r.rows.slice(1).some((x) => x.asked === 2));
+    shown(standIn((n) => n < 2, flaky));
   });
   test("a counterexample that never comes fails", () => {
-    const r = lab(fork, ["check", ".", "--fresh"], { zero: forgetful(3) });
+    const r = lab(fork, ["check", ".", "--fresh"], { zero: standIn((n) => n < 3) });
     assert.equal(r.status, 1);
     assert.deepEqual(r.rows.map((x) => x.ok), [false, true, true, true, true, true]);
     assert.equal(r.rows[0].replay, null);
