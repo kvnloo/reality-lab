@@ -63,6 +63,7 @@ export ZERO=/path/to/zero
 node lab.mjs check experiments/frame-clock --fresh
 node lab.mjs check experiments/ocean-effects --fresh
 node lab.mjs check experiments/peg-world --fresh
+node lab.mjs check experiments/pixel-rounding --fresh
 node lab.mjs check solutions/longest-short --fresh
 node lab.mjs check solutions/clock-30-24 --fresh
 
@@ -71,6 +72,7 @@ node test-solutions.mjs
 node test-share.mjs
 node test-worlds.mjs
 node test-effects.mjs
+node test-pixels.mjs
 node test-clone.mjs
 
 # Prove through `zero mcp`

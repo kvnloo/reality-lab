@@ -62,6 +62,22 @@ A world is recorded at 25 samples per second and played at 24 frames per second.
 
 `short` is correct until the world gets longer.
 
+## Rounding a pixel
+
+Blending multiplies 8-bit values, then divides by 255 and rounds to nearest. Division is slow, so code often uses shifts
+instead. `experiments/pixel-rounding` asks which shortcuts are exact for one product, and which are still exact if you
+add four products before rounding once. In every candidate, `t` is the sum plus 128.
+
+| Candidate | One product (0 to 65,025) | Four products (0 to 260,100) |
+| --- | --- | --- |
+| `one-shift`: `t >> 8` | refuted, first wrong at 383 | refuted |
+| `two-shift`: `(t + (t >> 8)) >> 8` | proved | refuted, 1,518 wrong sums, first at 65,663 |
+| `three-shift`: `(t + (t >> 8) + (t >> 16)) >> 8` | proved | refuted, 3 wrong sums, first at 130,943 |
+| `multiply`: `(t + (t * 257 >> 16)) >> 8` | proved | proved |
+
+`three-shift` is wrong for only 3 of 260,101 sums, each by one level, so random testing can easily miss it.
+`test-pixels.mjs` checks that wrong claims, worlds, bytes and oracles all fail.
+
 ## What does moving the camera change?
 
 `experiments/ocean-effects` runs zerolang's ocean example unmodified and asks which of its nine outputs change when
@@ -137,6 +153,8 @@ Open challenges:
 - Write a correct candidate with a smaller code section than `wide`.
 - Add a third clock: 30 samples per second played at 24 frames per second.
 - Beat `grouped`'s step counts in `experiments/peg-world`.
+- Write a candidate that is proved for four products in `experiments/pixel-rounding` with a smaller code section than
+  `multiply` (25 bytes).
 
 Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 
@@ -153,8 +171,8 @@ move per world.
 ## Contributing and tests
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
-test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-agent.mjs`, and
-`test-clone.mjs`). GitHub Actions runs all of them in `.github/workflows/ci.yml`.
+test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
+`test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them in `.github/workflows/ci.yml`.
 
 ## License
 
