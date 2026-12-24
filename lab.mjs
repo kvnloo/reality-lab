@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { connect, proveWith } from "./mcp.mjs";
-import { effectsReasons, incrementalReasons, line, proofReasons } from "./reasons.mjs";
+import { effectsReasons, incrementalReasons, line, oneLine, proofReasons } from "./reasons.mjs";
+import { findZero, isFunction, isMemory, loadExperiment, loadModule, loadOracle, stop, Stop } from "./start.mjs";
 
 const args = process.argv.slice(2);
 if (["fork", "record", "replay"].includes(args[0])) process.exit((await import("./share.mjs")).share(args));
@@ -25,15 +25,22 @@ const read = (p) => readFileSync(join(dir, p));
 const zero = (argv) => {
   const r = spawnSync(ZERO, argv, { encoding: "utf8", maxBuffer: 1 << 26 });
   if (r.error) throw r.error;
-  try { return JSON.parse(r.stdout); } catch { throw new Error(`zero ${argv.join(" ")}: ${r.stderr || r.stdout}`); }
+  try { return JSON.parse(r.stdout); } catch { stop(`zero did not answer in JSON (${r.signal ?? `exit ${r.status}`}). It was run as: zero ${argv.join(" ")}. It said: ${r.stderr || r.stdout || "nothing"}`); }
 };
-const exp = JSON.parse(read("experiment.json"));
-if (exp.schema !== "reality-lab-experiment-v0") throw new Error("unknown experiment schema");
-if (exp.kind !== undefined && exp.kind !== "effects" && exp.kind !== "incremental") throw new Error("unknown experiment kind");
-if (agent && exp.kind) throw new Error(`--agent needs proofs: ${exp.kind} experiments have none, and zero mcp has no trace tool`);
-const which = spawnSync(ZERO, ["--version"], { encoding: "utf8" });
-if (which.error || which.status !== 0) throw new Error(`cannot run zero at ${ZERO}`);
-const tool = existsSync(ZERO) ? sha(readFileSync(ZERO)) : which.stdout.trim();
+// What the reader can fix gets one line. Anything else is a bug in this engine, so its stack trace is kept.
+const giveUp = (e) => {
+  if (e instanceof WebAssembly.RuntimeError) e = new Stop(`a module stopped while running in V8: ${e.message}`);
+  if (!(e instanceof Stop)) throw e;
+  console.error(oneLine(`CANNOT CHECK ${dirArg}: ${e.message}`));
+  process.exit(1);
+};
+let exp, version;
+try {
+  exp = loadExperiment(dir);
+  if (agent && exp.kind) stop(`--agent needs proofs: ${exp.kind} experiments have none, and zero mcp has no trace tool`);
+  version = findZero(ZERO);
+} catch (e) { giveUp(e); }
+const tool = existsSync(ZERO) ? sha(readFileSync(ZERO)) : version;
 const runner = sha(readFileSync(new URL(import.meta.url)));
 const cache = join(dir, ".lab");
 mkdirSync(cache, { recursive: true });
@@ -58,8 +65,8 @@ const checkEffects = () => {
   const hi = Math.max(...spans.map(([o, n]) => o + n));
   const wasm = join(tmp, "module.wasm");
   const packed = zero(["pack", "--file", join(dir, exp.hex), "--out", wasm]);
-  if (!packed.ok) throw new Error(`${exp.hex}: ${packed.message}`);
-  const module = new WebAssembly.Module(readFileSync(wasm));
+  if (!packed.ok) stop(`${exp.hex}: ${packed.message}`);
+  const module = loadModule(exp.hex, wasm, { [exp.export]: isFunction, memory: isMemory });
   const boot = () => {
     const e = new WebAssembly.Instance(module).exports;
     return (argv) => { e[exp.export](...argv); return Buffer.from(e.memory.buffer, lo, hi - lo); };
@@ -71,13 +78,13 @@ const checkEffects = () => {
   const at = (argv, t) => argv.map((v) => {
     if (Number.isInteger(v)) return v;
     const m = /^t(?:\+(\d+))?$/.exec(v);
-    if (!m) throw new Error(`bad argument ${JSON.stringify(v)}`);
+    if (!m) stop(`bad argument ${JSON.stringify(v)}`);
     return t + Number(m[1] ?? 0);
   });
   const interpret = (argv) => {
     const t = zero(["trace", "--wasm", wasm, "--invoke", exp.export, ...argv.flatMap((v) => ["--arg", `i32:${v}`]),
       "--fuel", "4000000000", "--timeout-ms", "300000", "--max-steps", "1", "--no-memory-events", "--mem-dump", `${lo}:${hi - lo}`, "--json"]);
-    if (t.status !== "returned") throw new Error(`zero trace stopped: ${t.reason}`);
+    if (t.status !== "returned") stop(`zero trace stopped: ${t.reason}`);
     return Buffer.from(t.memDumpHex, "hex");
   };
   const base = [tool, runner, process.version, exp.export, sha(read(exp.hex)), JSON.stringify(exp.outputs)];
@@ -96,10 +103,10 @@ const checkEffects = () => {
       }
       return [...sets.values()];
     });
-    if (sweep.value.length === 0) throw new Error(`world ${world} has no pairs`);
+    if (sweep.value.length === 0) stop(`world ${world} has no pairs`);
     for (const [name, cand] of Object.entries(exp.candidates)) {
       const unknown = cand.changes.filter((c) => !names.includes(c));
-      if (unknown.length) throw new Error(`${name}: unknown output ${unknown}`);
+      if (unknown.length) stop(`${name}: unknown output ${unknown}`);
       const claim = names.filter((n) => cand.changes.includes(n)).join();
       const broken = sweep.value.find((s) => s.changed.join() !== claim);
       const { changed: set, first } = broken ?? sweep.value[0];
@@ -125,19 +132,19 @@ const checkEffects = () => {
 // Kind "incremental": move one peg, recompute only what changed, and check against a full recompute and an oracle.
 // Every move in each world runs in V8; one key move replays cold in V8 and zerolang's interpreter, which also counts steps.
 const checkIncremental = async () => {
-  const oracle = (await import(pathToFileURL(join(dir, exp.oracle)))).default;
+  const oracle = await loadOracle(dir, exp.oracle);
   const { width, height, grid: [gOff, gLen], output: [oOff, oLen], state: [sOff, sLen] } = exp.layout;
   if (!Number.isInteger(width) || !Number.isInteger(height) || gLen !== width * height || oLen !== width)
-    throw new Error("invalid incremental layout");
-  if (!exp.candidates[exp.baseline]) throw new Error(`unknown baseline ${exp.baseline}`);
+    stop("invalid incremental layout: grid must hold width times height bytes, and output one byte per column");
+  if (!exp.candidates[exp.baseline]) stop(`unknown baseline ${exp.baseline}`);
   const dumpLo = Math.min(gOff, oOff), dumpHi = Math.max(gOff + gLen, oOff + oLen);
-  if (sOff > dumpLo || sOff + sLen < dumpHi) throw new Error("invalid incremental layout: state must cover grid and output");
+  if (sOff > dumpLo || sOff + sLen < dumpHi) stop("invalid incremental layout: state must cover grid and output");
   const packed = {};
   for (const [name, cand] of Object.entries(exp.candidates)) {
     const wasm = join(tmp, name + ".wasm");
     const p = zero(["pack", "--file", join(dir, cand.hex), "--out", wasm]);
-    if (!p.ok) throw new Error(`${cand.hex}: ${p.message}`);
-    packed[name] = { wasm, module: new WebAssembly.Module(readFileSync(wasm)), hash: sha(read(cand.hex)) };
+    if (!p.ok) stop(`${cand.hex}: ${p.message}`);
+    packed[name] = { wasm, module: loadModule(cand.hex, wasm, { build: isFunction, move: isFunction, memory: isMemory }), hash: sha(read(cand.hex)) };
   }
   const boot = (mod) => {
     const e = new WebAssembly.Instance(mod).exports;
@@ -154,18 +161,18 @@ const checkIncremental = async () => {
     const t = zero(["trace", "--wasm", wasm, "--invoke", fn, ...argv.flatMap((v) => ["--arg", `i32:${v}`]),
       "--mem-write", `${off}:${trim(bytes).toString("hex")}`, "--fuel", "100000000", "--timeout-ms", "30000",
       "--max-steps", "1", "--no-memory-events", "--mem-dump", `${dumpLo}:${dumpHi - dumpLo}`, "--json"]);
-    if (t.status !== "returned") throw new Error(`zero trace stopped: ${t.reason}`);
+    if (t.status !== "returned") stop(`zero trace stopped: ${t.reason}`);
     const d = Buffer.from(t.memDumpHex, "hex");
     return { steps: t.steps, grid: d.subarray(gOff - dumpLo, gOff - dumpLo + gLen), out: d.subarray(oOff - dumpLo, oOff - dumpLo + oLen) };
   };
   const baseKey = [tool, runner, process.version, "incremental", packed[exp.baseline].hash, sha(read(exp.oracle)), JSON.stringify(exp.layout)];
   for (const [world, w] of Object.entries(exp.worlds)) {
-    if (!w.moves?.length) throw new Error(`world ${world} has no moves`);
+    if (!w.moves?.length) stop(`world ${world} has no moves`);
     const initGrid = Buffer.alloc(gLen);
     for (const [x, y, dir] of w.pegs) {
       if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= width || y < 0 || y >= height || (dir !== 1 && dir !== -1))
-        throw new Error(`world ${world}: bad peg [${x}, ${y}, ${dir}]`);
-      if (initGrid[y * width + x] !== 0) throw new Error(`world ${world}: duplicate peg at (${x}, ${y})`);
+        stop(`world ${world}: bad peg [${x}, ${y}, ${dir}]`);
+      if (initGrid[y * width + x] !== 0) stop(`world ${world}: duplicate peg at (${x}, ${y})`);
       initGrid[y * width + x] = dir & 0xff;
     }
     const g = Buffer.from(initGrid);
@@ -173,10 +180,10 @@ const checkIncremental = async () => {
     let prevOut = initOut, busiest = 0, maxDiff = -1;
     const truth = w.moves.map(([ox, oy, nx, ny], i) => {
       if ([ox, nx].some((x) => !Number.isInteger(x) || x < 0 || x >= width) || [oy, ny].some((y) => !Number.isInteger(y) || y < 0 || y >= height))
-        throw new Error(`world ${world}: move ${i} out of bounds`);
+        stop(`world ${world}: move ${i} out of bounds`);
       const oi = oy * width + ox, ni = ny * width + nx;
-      if (g[oi] === 0) throw new Error(`world ${world}: move ${i} has no peg at (${ox}, ${oy})`);
-      if (oi !== ni && g[ni] !== 0) throw new Error(`world ${world}: move ${i} target (${nx}, ${ny}) is occupied`);
+      if (g[oi] === 0) stop(`world ${world}: move ${i} has no peg at (${ox}, ${oy})`);
+      if (oi !== ni && g[ni] !== 0) stop(`world ${world}: move ${i} target (${nx}, ${ny}) is occupied`);
       const dir = g[oi];
       g[oi] = 0; g[ni] = dir;
       const out = Buffer.from(oracle(g, width, height));
@@ -186,7 +193,7 @@ const checkIncremental = async () => {
       prevOut = out;
       return { args: [ox, oy, nx, ny], postGrid: Buffer.from(g), out, changed };
     });
-    if (maxDiff <= 0) throw new Error(`world ${world} has no move that changes any output`);
+    if (maxDiff <= 0) stop(`world ${world} has no move that changes any output`);
     // Snapshot the baseline's pre-move state at every move so any replay compares against the exact same starting state.
     const basePre = [];
     {
@@ -252,7 +259,7 @@ const checkIncremental = async () => {
 };
 
 const checkFunctions = async (client) => {
-  const oracle = (await import(pathToFileURL(join(dir, exp.oracle)))).default;
+  const oracle = await loadOracle(dir, exp.oracle);
   for (const [name, cand] of Object.entries(exp.candidates)) {
     for (const [world, w] of Object.entries(exp.worlds)) {
       // Every input that can change the answer is in the key, so an edit reruns only its own cells.
@@ -264,7 +271,8 @@ const checkFunctions = async (client) => {
       else {
         const wasm = join(tmp, name + ".wasm");
         const packed = zero(["pack", "--file", join(dir, cand.hex), "--out", wasm]);
-        if (!packed.ok) throw new Error(`${cand.hex}: ${packed.message}`);
+        if (!packed.ok) stop(`${cand.hex}: ${packed.message}`);
+        const instance = new WebAssembly.Instance(loadModule(cand.hex, wasm, { [exp.export]: isFunction }));
         // zerolang keeps its own proof cache; bypass it so every run here really calls the solver.
         // The compiled zero sometimes says REFUTED without a counterexample. Ask again, at most three
         // times in all, and report it. A refutation that never brings a counterexample still fails below.
@@ -286,7 +294,6 @@ const checkFunctions = async (client) => {
           const differs = ["verdict", "code", "code_sha256", "spec_sha256", "vc_set_sha256"].filter((k) => proof[k] !== cli[k]);
           viaAgent = { cli: cli.verdict, same: differs.length === 0, ...(differs.length && { differs }) };
         }
-        const { instance } = await WebAssembly.instantiate(readFileSync(wasm));
         const run = (x) => instance.exports[exp.export](x) >>> 0;
         let firstWrong = null, wrong = 0;
         for (let x = w.domain[0]; x < w.domain[1]; x++) if (run(x) !== oracle(x)) { wrong++; firstWrong ??= x; }
@@ -309,12 +316,13 @@ const checkFunctions = async (client) => {
     }
   }
 };
-let client;
+let client, failure;
 try {
-  if (agent) client = await connect(ZERO, dir, Number(process.env.LAB_MCP_TIMEOUT_MS ?? 330_000));
+  if (agent) client = await connect(ZERO, dir, Number(process.env.LAB_MCP_TIMEOUT_MS ?? 330_000)).catch((e) => stop(`the agent path did not start: ${e.message}`));
   if (exp.kind === "effects") checkEffects();
   else if (exp.kind === "incremental") await checkIncremental();
   else await checkFunctions(client);
-} finally { client?.close(); rmSync(tmp, { recursive: true, force: true }); }
+} catch (e) { failure = { e }; } finally { client?.close(); rmSync(tmp, { recursive: true, force: true }); }
+if (failure) giveUp(failure.e);
 console.log(JSON.stringify({ ok: !failed, experiment: exp.id, ...(client && { agent: { server: client.server, protocol: client.protocol } }), ran: rows.filter((r) => !r.reused).length, reused: rows.filter((r) => r.reused).length, rows }, null, 2));
 process.exit(failed ? 1 : 0);

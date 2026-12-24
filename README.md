@@ -17,6 +17,15 @@ experiment expects. The full result is JSON on stdout. Each row that fails also 
 FAILED short in 24s: experiment.json expects PROVED, but the result is REFUTED; V8 and the oracle differ for 3 of 576 inputs, first at 527
 ```
 
+If the check cannot start or finish, for example because `zero` is missing or a file name is misspelled, it prints no JSON.
+It exits 1 with one line that says what to fix:
+
+```
+CANNOT CHECK experiments/frame-clock: zero was not found at "zero"; get zero from https://github.com/vercel-labs/zerolang/releases and set ZERO to its full path
+```
+
+A stack trace from the engine is a bug in it, so please open an issue.
+
 ## Run it
 
 Needs Node 24, `z3`, and `zero` 0.17.0 or newer from the
@@ -198,7 +207,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 
