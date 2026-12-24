@@ -5,7 +5,7 @@
 // and test-clone verifies packing, schema, attribution, and a live V8 camera/time smoke check in the clone).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,7 +90,7 @@ const verifyClone = (repo, { experiments = null, runForks = true } = {}) => {
   const tracked = git(repo, ["ls-files"]).split("\n").filter(Boolean);
   assert.ok(tracked.length > 0, "clone has tracked files");
 
-  for (const req of ["README.md", "LICENSE", "CONTRIBUTING.md", ".gitignore", ".github/workflows/ci.yml",
+  for (const req of ["README.md", "LICENSE", "CONTRIBUTING.md", ".gitignore", ".github/workflows/ci.yml", "ci.mjs",
     "experiments/ocean-effects/LICENSE", "experiments/ocean-effects/SOURCE.md"]) {
     assert.ok(tracked.includes(req), `missing required tracked file: ${req}`);
   }
@@ -126,14 +126,28 @@ const verifyClone = (repo, { experiments = null, runForks = true } = {}) => {
   }
   const allExperiments = [...discover(repo, "experiments"), ...discover(repo, "solutions")];
   assert.ok(allExperiments.length >= 5, "clone has all experiments and solutions");
-  for (const exp of allExperiments) {
-    assert.ok(ci.includes(exp), `ci.yml does not run ${exp}`);
-  }
   const tests = tracked.filter((f) => /^test-[^/]+\.mjs$/.test(f)).sort();
   assert.ok(tests.length >= 6, "clone has all test suites");
-  for (const t of tests) {
-    assert.ok(ci.includes(t), `ci.yml does not run ${t}`);
+  // ci.yml must call ci.mjs for both jobs, and ci.mjs must plan everything git tracks. What to expect comes from
+  // `git ls-files`, not from ci.mjs: any folder under experiments/ or solutions/, any experiment.json, any test-*.mjs.
+  const plan = (job) => {
+    assert.match(ci, new RegExp(`^ +node ci\\.mjs ${job}$`, "m"), `ci.yml does not call ci.mjs ${job}`);
+    const r = run(process.execPath, [join(repo, "ci.mjs"), job, "--list"], repo);
+    assert.equal(r.status, 0, `ci.mjs ${job} --list failed: ${r.stderr || r.stdout}`);
+    return r.stdout.split("\n").filter(Boolean);
+  };
+  const verify = plan("verify"), agent = plan("agent");
+  const folders = [...new Set(tracked.flatMap((f) =>
+    /^((?:experiments|solutions)\/[^/]+)\//.exec(f)?.[1] ?? /^(.+)\/experiment\.json$/.exec(f)?.[1] ?? []))].sort();
+  for (const exp of folders) {
+    assert.ok(verify.includes(`lab.mjs check ${exp} --fresh`), `CI does not run ${exp}`);
   }
+  for (const t of tests) {
+    assert.ok(verify.includes(t) || agent.includes(t), `CI does not run ${t}`);
+  }
+  const proofs = allExperiments.filter((e) => JSON.parse(readFileSync(join(repo, e, "experiment.json"), "utf8")).kind === undefined);
+  assert.deepEqual(agent.filter((c) => c.startsWith("lab.mjs ")).sort(),
+    proofs.map((e) => `lab.mjs check ${e} --agent`).sort(), "CI agent job must cover exactly the proof experiments");
 
   // Run checks inside the fresh clone using only the clone's own files.
   const toCheck = experiments ?? allExperiments;
@@ -172,7 +186,7 @@ const verifyClone = (repo, { experiments = null, runForks = true } = {}) => {
       replayed.push({ experiment: exp, rows: repOut.rows.length });
     }
   }
-  return { tracked: tracked.length, checked, replayed };
+  return { tracked: tracked.length, checked, replayed, verify, agent };
 };
 
 // Clone the real repo into a staging repo, apply a mutation (optionally committed), then fresh-clone from it.
@@ -236,15 +250,53 @@ try {
     writeFileSync(p, s);
   }, /runner\.temp in job-level env/);
 
-  mustFail("missing experiment in ci.yml fails coverage check", (d) => {
-    const p = join(d, ".github/workflows/ci.yml");
-    writeFileSync(p, readFileSync(p, "utf8").replace("experiments/peg-world", "experiments/other"));
-  }, /ci\.yml does not run experiments\/peg-world/);
+  const edit = (d, file, from, to) => {
+    const p = join(d, file), s = readFileSync(p, "utf8");
+    assert.ok(s.includes(from), `the text to change occurs in ${file}`);
+    writeFileSync(p, s.replace(from, to));
+  };
 
-  mustFail("missing test suite in ci.yml fails coverage check", (d) => {
-    const p = join(d, ".github/workflows/ci.yml");
-    writeFileSync(p, readFileSync(p, "utf8").replace("test-clone.mjs", "test-other.mjs"));
-  }, /ci\.yml does not run test-clone\.mjs/);
+  // A new experiment and a new suite are picked up with no workflow edit.
+  const grown = mutateAndClone((d) => {
+    cpSync(join(d, "experiments/frame-clock"), join(d, "experiments/new-clock"),
+      { recursive: true, filter: (p) => !p.endsWith(".lab") });
+    writeFileSync(join(d, "test-new.mjs"), "process.exit(0);\n");
+  });
+  const found = verifyClone(grown, { experiments: ["experiments/new-clock"], runForks: false });
+  assert.ok(found.verify.includes("lab.mjs check experiments/new-clock --fresh"));
+  assert.ok(found.verify.includes("test-new.mjs"));
+  assert.ok(found.agent.includes("lab.mjs check experiments/new-clock --agent"));
+  passed.push("new experiment and suite are discovered");
+
+  mustFail("ci.yml not calling ci.mjs verify fails", (d) => {
+    edit(d, ".github/workflows/ci.yml", "node ci.mjs verify", "# node ci.mjs verify");
+  }, /ci\.yml does not call ci\.mjs verify/);
+
+  mustFail("ci.yml not calling ci.mjs agent fails", (d) => {
+    edit(d, ".github/workflows/ci.yml", "node ci.mjs agent", "true");
+  }, /ci\.yml does not call ci\.mjs agent/);
+
+  mustFail("experiment skipped by ci.mjs fails coverage check", (d) => {
+    edit(d, "ci.mjs", ".map((e) => `${base}/${e.name}`)",
+      '.filter((e) => e.name !== "peg-world").map((e) => `${base}/${e.name}`)');
+  }, /CI does not run experiments\/peg-world/);
+
+  mustFail("experiment folder without experiment.json fails coverage check", (d) => {
+    mkdirSync(join(d, "experiments/half-done"));
+    writeFileSync(join(d, "experiments/half-done/candidate.hex"), "");
+  }, /CI does not run experiments\/half-done/);
+
+  mustFail("experiment outside experiments/ and solutions/ fails coverage check", (d) => {
+    cpSync(join(d, "experiments/frame-clock"), join(d, "drafts/clock"), { recursive: true, filter: (p) => !p.endsWith(".lab") });
+  }, /CI does not run drafts\/clock/);
+
+  mustFail("test suite skipped by ci.mjs fails coverage check", (d) => {
+    edit(d, "ci.mjs", 't !== "test-agent.mjs"', 't !== "test-agent.mjs" && t !== "test-share.mjs"');
+  }, /CI does not run test-share\.mjs/);
+
+  mustFail("proof experiment missing from the agent job fails", (d) => {
+    edit(d, "ci.mjs", "...proofs.map(", "...proofs.slice(1).map(");
+  }, /agent job must cover exactly the proof experiments/);
 
   mustFail("wrong expectation committed in frame-clock fails", (d) => {
     const p = join(d, "experiments/frame-clock/experiment.json");

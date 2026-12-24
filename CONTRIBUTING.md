@@ -30,8 +30,8 @@ A counterexample or a harder world that breaks an existing candidate is as valua
      and `oracle.mjs`, replayed cold in V8 and `zero trace`, requiring strictly fewer WebAssembly steps for candidates
      marked `"incremental": true`.
 
-   When you add an experiment or test script, add it to `.github/workflows/ci.yml` as well (`test-clone.mjs` checks that
-   every experiment, solution and `test-*.mjs` file is wired into CI).
+   CI finds experiments, solutions and `test-*.mjs` files by itself through `ci.mjs`, so a new one needs no workflow
+   edit. `test-clone.mjs` fails if anything git tracks would not be run.
 
 ## Rules
 
@@ -59,25 +59,13 @@ Requirements: Node 24, `z3` (and optionally `bitwuzla`), and `zero` 0.17.0 or ne
 ```sh
 export ZERO=/path/to/zero
 
-# Check every experiment and solution from scratch
-node lab.mjs check experiments/frame-clock --fresh
-node lab.mjs check experiments/ocean-effects --fresh
-node lab.mjs check experiments/peg-world --fresh
-node lab.mjs check experiments/pixel-rounding --fresh
-node lab.mjs check solutions/longest-short --fresh
-node lab.mjs check solutions/clock-30-24 --fresh
-
-# Run the negative-case test suites and fresh-clone verification
-node test-solutions.mjs
-node test-share.mjs
-node test-worlds.mjs
-node test-effects.mjs
-node test-pixels.mjs
-node test-clone.mjs
-
+# Everything CI runs: every experiment and solution from scratch, then the test suites
+node ci.mjs verify
 # Prove through `zero mcp`
-node lab.mjs check experiments/frame-clock --agent
-node test-agent.mjs
+node ci.mjs agent
+
+# One experiment
+node lab.mjs check experiments/frame-clock --fresh
 ```
 
 ## Problems found in zerolang
