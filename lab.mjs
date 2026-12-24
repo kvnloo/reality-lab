@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, proveWith } from "./mcp.mjs";
-import { findBytes, goodSpec, interpret, PAGE, specCases, sweep, v8Runner } from "./buffer.mjs";
+import { countSteps, findBytes, goodSpec, interpret, PAGE, specCases, sweep, v8Runner } from "./buffer.mjs";
 import { bufferReasons, effectsReasons, incrementalReasons, line, oneLine, proofReasons } from "./reasons.mjs";
 import { findZero, isFunction, isMemory, loadExperiment, loadModule, loadOracle, stop, Stop } from "./start.mjs";
 
@@ -314,7 +314,7 @@ const checkBuffers = async (client) => {
     };
     for (const [name, cand] of Object.entries(exp.candidates)) {
       const key = sha([tool, runner, sha(readFileSync(new URL("./buffer.mjs", import.meta.url))), process.version, "buffer", exp.export,
-        ...[cand.hex, cand.hints, w.spec, exp.oracle].map((f) => sha(read(f))), w.lengths.join(), w.fill, JSON.stringify(w.also ?? []), exp.solver ?? ""].join("|"));
+        ...[cand.hex, cand.hints, w.spec, exp.oracle].map((f) => sha(read(f))), w.lengths.join(), w.fill, JSON.stringify(w.also ?? []), exp.solver ?? "", String(cand.steps !== undefined)].join("|"));
       const cell = join(cache, key + ".json"), reused = !fresh && existsSync(cell);
       let r;
       if (reused) r = JSON.parse(readFileSync(cell, "utf8"));
@@ -335,14 +335,15 @@ const checkBuffers = async (client) => {
         }
         meaning ??= compareSpec();
         r = { verdict: proof.verdict ?? "ERROR", code: proof.code, solver: proof.solver_version, message: proof.message, ...(asked > 1 && { asked }), agent: viaAgent,
-          inputs, wrong, firstWrong, replay, spec: meaning };
+          inputs, wrong, firstWrong, replay, spec: meaning, ...(cand.steps && { steps: countSteps(zero, v8, wasm, exp.export, w) }) };
         if (!client) writeFileSync(cell, JSON.stringify(r)); // an agent run is never reused
       }
       const agree = r.verdict === "PROVED" ? r.wrong === 0
         : r.verdict === "REFUTED" && r.wrong > 0 && r.replay !== null && r.replay.bytes !== null && w.lengths.includes(r.replay.length) && r.replay.v8 === r.replay.zero;
-      const ok = agree && r.spec.wrong === 0 && r.agent?.same !== false && (!cand.expect?.[world] || cand.expect[world] === r.verdict);
+      const stepsOk = !cand.steps || (r.steps.disagree === null && r.steps.same === (cand.steps === "same"));
+      const ok = agree && stepsOk && r.spec.wrong === 0 && r.agent?.same !== false && (!cand.expect?.[world] || cand.expect[world] === r.verdict);
       if (!ok) failed = true;
-      report({ candidate: name, world, ...r, reused, ok }, (row) => bufferReasons(row, { lengths: w.lengths, expect: cand.expect?.[world] }));
+      report({ candidate: name, world, ...r, reused, ok }, (row) => bufferReasons(row, { lengths: w.lengths, expect: cand.expect?.[world], steps: cand.steps }));
     }
   }
 };

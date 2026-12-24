@@ -82,7 +82,10 @@ export const loadExperiment = (dir) => {
     if (w.also !== undefined) need(`worlds.${name}.`, w, { also: [(v) => Array.isArray(v) && v.length > 0 &&
       v.every((t) => typeof t === "string" && /^[\0-\xff]*$/.test(t) && w.lengths?.includes(t.length)), "a list of strings, each with one of the world's lengths and no character above 255"] });
   }
-  for (const [name, c] of Object.entries(exp.candidates)) need(`candidates.${name}.`, c, kind.candidate);
+  for (const [name, c] of Object.entries(exp.candidates)) {
+    need(`candidates.${name}.`, c, kind.candidate);
+    if (exp.kind === "buffer" && c.steps !== undefined) need(`candidates.${name}.`, c, { steps: [(v) => ["same", "differ"].includes(v), '"same" or "differ"'] });
+  }
   for (const name of files) readNamed(dir, name);
   return exp;
 };
