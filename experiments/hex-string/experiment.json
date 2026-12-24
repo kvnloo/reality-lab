@@ -1,0 +1,38 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "kind": "buffer",
+  "id": "hex-string",
+  "title": "Is this whole string hex?",
+  "question": "A string of hex digits must have an even length and only 0-9, A-F and a-f in it. Which ways of checking are right for every string up to 16 bytes, wherever it sits in memory?",
+  "export": "valid",
+  "oracle": "oracle.mjs",
+  "worlds": {
+    "even length": {
+      "spec": "even.spec.json",
+      "lengths": [0, 2, 4, 6, 8, 10, 12, 14, 16],
+      "fill": 48
+    },
+    "any length": {
+      "spec": "any.spec.json",
+      "lengths": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+      "fill": 48
+    }
+  },
+  "candidates": {
+    "one-by-one": {
+      "hex": "one-by-one.hex",
+      "hints": "one-by-one.hints.json",
+      "expect": { "even length": "PROVED", "any length": "PROVED" }
+    },
+    "two-by-two": {
+      "hex": "two-by-two.hex",
+      "hints": "two-by-two.hints.json",
+      "expect": { "even length": "PROVED", "any length": "REFUTED" }
+    },
+    "stops-early": {
+      "hex": "stops-early.hex",
+      "hints": "stops-early.hints.json",
+      "expect": { "even length": "REFUTED", "any length": "REFUTED" }
+    }
+  }
+}

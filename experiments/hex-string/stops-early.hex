@@ -1,0 +1,25 @@
+0000: 00 61 73 6d 01 00 00 00        ; magic \0asm, version 1
+0008: 01 07 01 60 02 7f 7f 01 7f     ; type 0: (i32 buf, i32 len) -> (i32)
+0011: 03 02 01 00                    ; 1 function, type 0
+0015: 05 04 01 01 01 01              ; 1 memory, min 1 page, max 1 page
+001b: 07 12 02                       ; 2 exports:
+001e: 06 6d 65 6d 6f 72 79 02 00     ; "memory" -> memory 0
+0027: 05 76 61 6c 69 64 00 00        ; "valid" -> func 0
+002f: 0a 51 01 4f                    ; code section, 81 bytes: 1 body, 79 bytes
+0033: 01 02 7f                       ; 2 more locals, both i32: i (2) and c (3)
+0036: 20 01 41 01 71                 ; len & 1
+003b: 04 40 41 00 0f 0b              ; if odd, return 0
+0041: 03 40                          ; loop
+0043: 20 02 41 01 6a 20 01 4f        ; i + 1 >= len (unsigned): this never looks at the last byte
+004b: 04 40 41 01 0f 0b              ; if so, return 1
+0051: 20 00 20 02 6a 2d 00 00        ; the byte at buf + i
+0059: 22 03 41 30 6b 41 0a 4f        ; c - 48 >= 10 (unsigned)
+0061: 04 40                          ; if c is not 0-9
+0063: 20 03 41 20 72                 ; c | 32 (A-F become a-f)
+0068: 41 e1 00 6b 41 06 4f           ; that - 97 >= 6 (unsigned)
+006f: 04 40 41 00 0f 0b              ; if not a-f either, return 0
+0075: 0b                             ; end if
+0076: 20 02 41 01 6a 21 02           ; i = i + 1
+007d: 0c 00 0b                       ; next, end loop
+0080: 00                             ; unreachable: the loop only leaves by return
+0081: 0b                             ; end

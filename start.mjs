@@ -39,13 +39,18 @@ const list = [Array.isArray, "a list"];
 const pair = [(v) => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger), "a list of two whole numbers"];
 const lists = [(v) => Array.isArray(v) && v.every(Array.isArray), "a list of lists"];
 const whole = [Number.isInteger, "a whole number"];
+const between = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const lengths = [(v) => Array.isArray(v) && v.length > 0 && v.every((n) => between(n, 0, 256)), "a list of at least one whole number from 0 to 256"];
+const solver = [(v) => ["z3", "bitwuzla"].includes(v), '"z3" or "bitwuzla"'];
+const byte = [(v) => between(v, 0, 255), "a whole number from 0 to 255"];
 // The fields each kind reads. `files` are the ones that name a file.
 const KINDS = {
   proof: { top: { export: text, oracle: text }, world: { spec: text, domain: pair }, candidate: { hex: text } },
+  buffer: { top: { export: text, oracle: text }, world: { spec: text, lengths, fill: byte }, candidate: { hex: text, hints: text } },
   effects: { top: { export: text, hex: text, outputs: object }, world: { t: pair, from: list, to: lists }, candidate: { changes: list } },
   incremental: { top: { oracle: text, baseline: text, layout: object }, world: { pegs: lists, moves: lists }, candidate: { hex: text } },
 };
-const FILES = ["hex", "oracle", "spec"];
+const FILES = ["hex", "hints", "oracle", "spec"];
 
 // Reads experiment.json, and refuses it before anything runs if a field is missing or a file it names cannot be read.
 export const loadExperiment = (dir) => {
@@ -58,8 +63,8 @@ export const loadExperiment = (dir) => {
   }
   try { exp = JSON.parse(source); } catch (e) { stop(`experiment.json is not valid JSON: ${e.message}`); }
   if (exp?.schema !== "reality-lab-experiment-v0") stop(`unknown experiment schema: experiment.json needs "schema": "reality-lab-experiment-v0"`);
-  if (exp.kind !== undefined && exp.kind !== "effects" && exp.kind !== "incremental")
-    stop(`unknown experiment kind ${JSON.stringify(exp.kind)}: use "effects" or "incremental", or leave kind out for proofs`);
+  if (exp.kind !== undefined && !["buffer", "effects", "incremental"].includes(exp.kind))
+    stop(`unknown experiment kind ${JSON.stringify(exp.kind)}: use "buffer", "effects" or "incremental", or leave kind out for proofs`);
   const kind = KINDS[exp.kind ?? "proof"], files = [];
   const need = (where, value, fields) => {
     for (const [name, [good, what]] of Object.entries(fields)) {
@@ -68,9 +73,15 @@ export const loadExperiment = (dir) => {
     }
   };
   need("", exp, { ...kind.top, worlds: object, candidates: object });
+  if (exp.solver !== undefined) need("", exp, { solver });
   if (exp.layout) need("layout.", exp.layout, { width: whole, height: whole, grid: pair, output: pair, state: pair });
   if (exp.outputs) need("outputs.", exp.outputs, Object.fromEntries(Object.keys(exp.outputs).map((k) => [k, pair])));
-  for (const [name, w] of Object.entries(exp.worlds)) need(`worlds.${name}.`, w, kind.world);
+  for (const [name, w] of Object.entries(exp.worlds)) {
+    need(`worlds.${name}.`, w, kind.world);
+    // Extra strings are written as text, one character for each byte.
+    if (w.also !== undefined) need(`worlds.${name}.`, w, { also: [(v) => Array.isArray(v) && v.length > 0 &&
+      v.every((t) => typeof t === "string" && /^[\0-\xff]*$/.test(t) && w.lengths?.includes(t.length)), "a list of strings, each with one of the world's lengths and no character above 255"] });
+  }
   for (const [name, c] of Object.entries(exp.candidates)) need(`candidates.${name}.`, c, kind.candidate);
   for (const name of files) readNamed(dir, name);
   return exp;

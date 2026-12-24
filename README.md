@@ -97,6 +97,23 @@ together, and does it again with a branch added, where leaving out one case drop
 `zero coverage --wasm` is newer than the 0.17.0 release. With an older `zero`, the test downloads zerolang's source at a
 fixed commit and uses it for coverage only, so it needs git and a network connection.
 
+## Is this a hex digit?
+
+A parser must accept `0-9`, `A-F` and `a-f`, and nothing else. zerolang's catalog has a proved x86-64 routine for a whole
+string of them, [`codec/hex_is_valid`](https://github.com/vercel-labs/zerolang/tree/4780f00e/catalog/codec/hex_is_valid%400.0.0).
+`experiments/hex-digit` asks about one character in WebAssembly: which ways of checking are exact for every byte, and which
+are still exact for every Unicode code point? Setting bit 32 turns `A-F` into `a-f`, so one range check covers both.
+
+| Candidate | Byte (0 to 255) | Code point (0 to 1,114,111) |
+| --- | --- | --- |
+| `fold-first`: set bit 32, then check both ranges | refuted, 10 wrong, first at 16 | refuted, the same 10 |
+| `low-byte`: keep the low 8 bits, then check | proved | refuted, 95,722 wrong, first at 304 |
+| `two-checks`: check `0-9`, set bit 32, check `a-f` | proved | proved |
+
+`fold-first` also turns the control characters 16 to 25 into `0-9`. It is right for every byte used in the routine's 11
+public test cases, so those bytes alone would not catch it; checking all 256 does. `low-byte` takes `İ` (304) for `0`.
+`test-hex.mjs` checks both facts, and that wrong claims, worlds, specs, bytes and oracles all fail.
+
 ## What does moving the camera change?
 
 `experiments/ocean-effects` runs zerolang's ocean example unmodified and asks which of its nine outputs change when
@@ -137,6 +154,62 @@ interpreter. It also compares `grouped` with the oracle on 1,000 random boards.
 `grouped` is not cheaper on every possible move. When no marble hits the old or new cell, `tracked` stops after 31 steps
 and `grouped` still takes over 100. On very crowded boards it can lose other moves too: we saw 1,195 against 1,188 with
 500 pegs. Its `build` also indexes every peg, and the table counts only moves.
+
+## Is this whole string hex?
+
+`experiments/hex-string` checks a string instead of one number. A string passes if its length is even and it holds only
+`0-9`, `A-F` and `a-f`, the same rule as zerolang's x86-64
+[`codec/hex_is_valid`](https://github.com/vercel-labs/zerolang/tree/4780f00e/catalog/codec/hex_is_valid%400.0.0).
+Each candidate gets an address and a length in one page of WebAssembly memory.
+
+| Candidate | Even lengths up to 16 | Any length up to 16 |
+| --- | --- | --- |
+| `one-by-one`: refuse an odd length, then read each byte | proved | proved |
+| `two-by-two`: read two bytes at a time | proved | refuted, reads one byte past an odd string |
+| `stops-early`: never looks at the last byte | refuted, accepts `30 00` | refuted |
+
+`two-by-two` still gives the right answer nearly everywhere. It fails only when an odd string ends at the last byte of
+memory, where the extra read traps.
+
+This kind of experiment (`"kind": "buffer"`) proves a candidate for every string of up to 16 bytes at every address where
+it fits. The loop needs help: each candidate has a `.hints.json` file that says what is true each time round. Wrong hints
+cannot make a wrong candidate pass, but weak ones can make a right candidate fail.
+
+V8 cannot run every string, so `lab check` runs each one with at most one byte different from `fill`, at both ends of
+memory, and compares it with the oracle. zerolang's counterexample names an address and a length but not the bytes, so
+`lab check` looks for bytes that fail there and replays them in V8 and in zerolang's interpreter. It also asks
+`zero spec-eval` whether the spec accepts the oracle's answers and refuses the opposite ones, on a sample of those strings.
+`test-buffer.mjs` checks that wrong claims, candidates, hints, specs, oracles and interpreters all fail.
+
+## Does this path go up a folder?
+
+A program that joins a path from a stranger to a folder of its own must notice a `..` segment. zerolang's catalog has an x86-64
+routine for it, [`path/has_dotdot`](https://github.com/vercel-labs/zerolang/tree/2f06b73c/catalog/path/has_dotdot%400.0.0).
+`experiments/dotdot-path` follows its written rule in WebAssembly: `..` counts only as a whole segment, so `a/../b` has one and
+`a/..b` does not.
+
+| Candidate | Paths up to 2 bytes | Paths up to 16 bytes |
+| --- | --- | --- |
+| `last-four`: compare the last four bytes read with `/../`, as if a slash came before and after the path | proved | proved |
+| `any-two-dots`: any two dots in a row | proved | refuted, `...` is a file name |
+| `between-slashes`: look for `/../` only | refuted, misses `..` | refuted, also misses `../a` and `a/..` |
+
+A path like `a/../b` has several unusual bytes, so the world lists some under `also`, and `lab check` runs those too. The
+experiment also sets `"solver": "bitwuzla"`. With `last-four`, zerolang's own choice of solver gave no verdict in 60 seconds, and
+Bitwuzla alone takes less than one. `test-dotdot.mjs` checks both settings, and that wrong claims, candidates and oracles fail.
+
+A proof is only as good as its spec. `weak.spec.json`, in the same folder, asks only that the answer is 0 or 1, and 0 for an empty
+path. That is true, but it leaves out the rule about `..`, and zerolang then proves both wrong candidates for paths up to 16 bytes:
+
+| Candidate | `16.spec.json`, the whole rule | `weak.spec.json` | `lab check` with the weak spec |
+| --- | --- | --- | --- |
+| `last-four` | proved | proved | fails |
+| `any-two-dots` | refuted | proved | fails |
+| `between-slashes` | refuted | proved | fails |
+
+`lab check` fails all three because, for a sample of strings, it asks the spec about the oracle's answer and its opposite, and
+this spec accepts both. So a weak spec can be caught even when the candidate is right, but a gap that no sampled string shows
+would be missed. To see it, fork the experiment and change `16.spec.json` to `weak.spec.json` in `experiment.json`.
 
 ## Fork it
 
@@ -190,6 +263,11 @@ Open challenges:
 - Beat `grouped`'s step counts in `experiments/peg-world`.
 - Write a candidate that is proved for four products in `experiments/pixel-rounding` with a smaller code section than
   `multiply` (25 bytes). [Start here](https://github.com/kvnloo/reality-lab/issues/9).
+- Write a candidate that is proved for every code point in `experiments/hex-digit` with a smaller code section than
+  `two-checks` (30 bytes). To start, fork the experiment, copy `two-checks.hex`, and look at what the `if` costs.
+- Write a candidate that is proved for paths up to 16 bytes in `experiments/dotdot-path` with a smaller code section than
+  `last-four` (75 bytes). To start, fork the experiment, copy `last-four.hex` and its hints, and look at how the end of the path
+  is handled. The hints name the byte offset of the loop, so change that if the loop moves.
 
 Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 
@@ -197,6 +275,10 @@ Our own answers to the first three are in `solutions/`, kept apart so you can tr
 
 Proof experiments take one `i32` input and return one `i32`. The proof covers the sampling rule, not physical accuracy
 or a whole renderer.
+
+A buffer experiment has one read-only string of at most 256 bytes and one page of memory. A mistake that needs two unusual
+bytes at once can be refuted by the proof while V8 finds nothing, and the check then fails instead of guessing. List strings that
+show such a mistake under `also`.
 
 The ocean and peg-world results are checked on their declared worlds, not proved for all possible inputs. Ocean covers
 whole milliseconds of the 10-second loop at 1080 by 1080, from the default camera to each of the other two, and only the
@@ -207,7 +289,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-hex.mjs`, `test-buffer.mjs`, `test-dotdot.mjs`, `test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 

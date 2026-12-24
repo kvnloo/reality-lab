@@ -1,0 +1,21 @@
+0000: 00 61 73 6d 01 00 00 00            ; magic \0asm, version 1
+0008: 01 07 01 60 02 7f 7f 01 7f         ; type 0: (i32 buf, i32 len) -> (i32)
+0011: 03 02 01 00                        ; 1 function, type 0
+0015: 05 04 01 01 01 01                  ; 1 memory, min 1 page, max 1 page
+001b: 07 12 02                           ; 2 exports:
+001e: 06 6d 65 6d 6f 72 79 02 00         ; "memory" -> memory 0
+0027: 05 66 6f 75 6e 64 00 00            ; "found" -> func 0
+002f: 0a 3b 01 39                        ; code section, 59 bytes: 1 body, 57 bytes
+0033: 01 03 7f                           ; 3 more locals, all i32: i (2), p (3) and c (4)
+0036: 03 40                              ; loop
+0038: 20 02 20 01 4f                     ; i >= len (unsigned)
+003d: 04 40 41 00 0f 0b                  ; if so, return 0
+0043: 20 00 20 02 6a 2d 00 00 22 04      ; c = the byte at buf + i
+004d: 41 2e 46                           ; c is a dot
+0050: 20 03 41 2e 46 71                  ; and so is p, the byte before it
+0056: 04 40 41 01 0f 0b                  ; if so, return 1, whatever is around them
+005c: 20 04 21 03                        ; p = c
+0060: 20 02 41 01 6a 21 02               ; i = i + 1
+0067: 0c 00 0b                           ; next, end loop
+006a: 00                                 ; unreachable: the loop only leaves by return
+006b: 0b                                 ; end

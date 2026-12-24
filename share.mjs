@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RESULT = "result.json", ORIGIN = "fork.json";
-const ENGINE = ["lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs", "start.mjs"];
+const ENGINE = ["buffer.mjs", "lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs", "start.mjs"];
 const here = fileURLToPath(new URL(".", import.meta.url));
 const sha = (x) => createHash("sha256").update(x).digest("hex");
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
@@ -69,8 +69,8 @@ const measure = (dir, files) => {
       forkedFrom = { id: origin.id, ...diff(origin.files, now) };
     }
     // A solver may pick another counterexample, so that is left out. `firstWrong` and `example` never vary.
-    const rows = out.rows.map(({ candidate, world, verdict, wrong, firstWrong, pairs, moves, steps, baselineSteps, example }) =>
-      ({ candidate, world, verdict, wrong, firstWrong, pairs, moves, steps, baselineSteps, example }));
+    const rows = out.rows.map(({ candidate, world, verdict, inputs, wrong, firstWrong, pairs, moves, steps, baselineSteps, example }) =>
+      ({ candidate, world, verdict, inputs, wrong, firstWrong, pairs, moves, steps, baselineSteps, example }));
     return { result: JSON.parse(JSON.stringify({ schema: "reality-lab-result-v0", experiment: out.experiment, forkedFrom, files, rows, tools: tools(out.rows) })) };
   } finally { rmSync(clean, { recursive: true, force: true }); }
 };

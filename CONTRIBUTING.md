@@ -21,14 +21,20 @@ A counterexample or a harder world that breaks an existing candidate is as valua
    original experiment folder when you want the challenge to stay open, or propose a new candidate if the experiment
    invites direct competition (for example, beating `grouped`'s step count in `experiments/peg-world`).
 3. **Add a new experiment.** Put it in its own folder under `experiments/<name>/` with `experiment.json`
-   (`"schema": "reality-lab-experiment-v0"`). The engine supports three kinds:
+   (`"schema": "reality-lab-experiment-v0"`). The engine supports four kinds:
    - **Function proofs** (omit `"kind"`): `i32 -> i32` WebAssembly exports proved with `zero prove`, checked exhaustively
      in V8 against an independent `oracle.mjs`, and replayed on counterexamples in V8 and `zero trace`.
+   - **Buffer** (`"kind": "buffer"`): `(address, length) -> i32` exports that read a string and write nothing, proved with
+     loop hints for every string the spec allows. V8 runs strings with one unusual byte, and any listed under a world's
+     `also`, against `oracle.mjs`, and counterexamples are replayed in V8 and `zero trace`.
    - **Effects** (`"kind": "effects"`): claims about which declared memory output ranges change between two calls,
      swept in V8 and replayed cold byte-for-byte in V8 and `zero trace`.
    - **Incremental** (`"kind": "incremental"`): stateful updates checked move-by-move against a full-recompute baseline
      and `oracle.mjs`, replayed cold in V8 and `zero trace`, requiring strictly fewer WebAssembly steps for candidates
      marked `"incremental": true`.
+
+   If zerolang's own choice of solver gives no verdict, an experiment with proofs can set `"solver"` to `"z3"` or
+   `"bitwuzla"`.
 
    CI finds experiments, solutions and `test-*.mjs` files by itself through `ci.mjs`, so a new one needs no workflow
    edit. `test-clone.mjs` fails if anything git tracks would not be run.
@@ -39,7 +45,7 @@ A counterexample or a harder world that breaks an existing candidate is as valua
   zerolang's convention. Do not check in output compiled from Rust, C, WAT or another compiler.
 - **Never weaken a check to get a pass.** Do not loosen a spec, drop a failing world or skip replay. If your change
   intentionally alters a verdict, update `expect` in `experiment.json` and explain why.
-- **Every new engine check needs a failing test.** Any change to `lab.mjs`, `mcp.mjs`, `share.mjs` or `start.mjs` must come with a
+- **Every new engine check needs a failing test.** Any change to `buffer.mjs`, `lab.mjs`, `mcp.mjs`, `share.mjs` or `start.mjs` must come with a
   test case that fails when the check is tripped or removed. If a new check can fail a row, give it a plain reason in
   `reasons.mjs` and a case in `test-reasons.mjs`. If it can stop a check from running, call `stop` with what to fix and add a
   case to `test-start.mjs`.
@@ -56,7 +62,7 @@ your own checkout rather than the copy inside an untrusted fork.
 
 ## Running all checks locally
 
-Requirements: Node 24, `z3` (and optionally `bitwuzla`), and `zero` 0.17.0 or newer. `test-compare.mjs`, and
+Requirements: Node 24, `z3` and `bitwuzla`, and `zero` 0.17.0 or newer. `test-compare.mjs`, and
 `test-coverage.mjs` with 0.17.0, also need git and a network connection.
 
 ```sh

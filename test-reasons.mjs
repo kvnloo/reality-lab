@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ZERO=/path/to/zero node test-reasons.mjs : a failed check says why on stderr, one line per failed row, and nothing for the rest.
-// test-agent.mjs covers the reasons that only `--agent` can give.
+// test-agent.mjs covers the reasons that only `--agent` can give, and test-buffer.mjs those of the "buffer" kind.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

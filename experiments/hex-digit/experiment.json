@@ -1,0 +1,47 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "id": "hex-digit",
+  "title": "Is this a hex digit?",
+  "question": "A parser must accept 0-9, A-F and a-f and nothing else. Which ways of checking are exact for every byte, and which are still exact for every Unicode code point?",
+  "export": "sample",
+  "oracle": "oracle.mjs",
+  "worlds": {
+    "byte": {
+      "spec": "256.spec.json",
+      "domain": [
+        0,
+        256
+      ]
+    },
+    "code point": {
+      "spec": "1114112.spec.json",
+      "domain": [
+        0,
+        1114112
+      ]
+    }
+  },
+  "candidates": {
+    "fold-first": {
+      "hex": "fold-first.hex",
+      "expect": {
+        "byte": "REFUTED",
+        "code point": "REFUTED"
+      }
+    },
+    "low-byte": {
+      "hex": "low-byte.hex",
+      "expect": {
+        "byte": "PROVED",
+        "code point": "REFUTED"
+      }
+    },
+    "two-checks": {
+      "hex": "two-checks.hex",
+      "expect": {
+        "byte": "PROVED",
+        "code point": "PROVED"
+      }
+    }
+  }
+}

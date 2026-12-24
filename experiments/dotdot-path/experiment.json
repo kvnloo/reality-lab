@@ -1,0 +1,39 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "id": "dotdot-path",
+  "kind": "buffer",
+  "question": "Which ways of looking for a \"..\" segment in a path are right for every path up to 16 bytes, and which only for the shortest ones?",
+  "solver": "bitwuzla",
+  "export": "found",
+  "oracle": "oracle.mjs",
+  "worlds": {
+    "up to 2 bytes": {
+      "spec": "2.spec.json",
+      "lengths": [0, 1, 2],
+      "fill": 46
+    },
+    "up to 16 bytes": {
+      "spec": "16.spec.json",
+      "lengths": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+      "fill": 46,
+      "also": ["a/../b", "/../", "a/..", "../a", "a/..b", "a/b..", "a..b", "a/.../b", "//a//..//b", "a/b/../c", "/usr/lib/../bin"]
+    }
+  },
+  "candidates": {
+    "last-four": {
+      "hex": "last-four.hex",
+      "hints": "last-four.hints.json",
+      "expect": { "up to 2 bytes": "PROVED", "up to 16 bytes": "PROVED" }
+    },
+    "any-two-dots": {
+      "hex": "any-two-dots.hex",
+      "hints": "any-two-dots.hints.json",
+      "expect": { "up to 2 bytes": "PROVED", "up to 16 bytes": "REFUTED" }
+    },
+    "between-slashes": {
+      "hex": "between-slashes.hex",
+      "hints": "between-slashes.hints.json",
+      "expect": { "up to 2 bytes": "REFUTED", "up to 16 bytes": "REFUTED" }
+    }
+  }
+}

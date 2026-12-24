@@ -16,8 +16,8 @@ if (!["verify", "agent"].includes(job) || (flag !== undefined && flag !== "--lis
 const experiments = ["experiments", "solutions"].flatMap((base) => readdirSync(join(here, base), { withFileTypes: true })
   .filter((e) => e.isDirectory() && existsSync(join(here, base, e.name, "experiment.json")))
   .map((e) => `${base}/${e.name}`).sort());
-// Only proof experiments have a `kind`-less experiment.json. lab.mjs refuses --agent for effects and incremental ones.
-const proofs = experiments.filter((e) => JSON.parse(readFileSync(join(here, e, "experiment.json"), "utf8")).kind === undefined);
+// Experiments with proofs have no `kind`, or "buffer". lab.mjs refuses --agent for effects and incremental ones.
+const proofs = experiments.filter((e) => (JSON.parse(readFileSync(join(here, e, "experiment.json"), "utf8")).kind ?? "buffer") === "buffer");
 // test-agent.mjs belongs to the agent job; every other suite belongs to verify.
 const tests = readdirSync(here).filter((f) => /^test-.+\.mjs$/.test(f)).sort();
 const plan = job === "agent"
