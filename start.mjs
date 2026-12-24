@@ -41,6 +41,7 @@ const lists = [(v) => Array.isArray(v) && v.every(Array.isArray), "a list of lis
 const whole = [Number.isInteger, "a whole number"];
 const between = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const lengths = [(v) => Array.isArray(v) && v.length > 0 && v.every((n) => between(n, 0, 256)), "a list of at least one whole number from 0 to 256"];
+const solver = [(v) => ["z3", "bitwuzla"].includes(v), '"z3" or "bitwuzla"'];
 const byte = [(v) => between(v, 0, 255), "a whole number from 0 to 255"];
 // The fields each kind reads. `files` are the ones that name a file.
 const KINDS = {
@@ -72,9 +73,15 @@ export const loadExperiment = (dir) => {
     }
   };
   need("", exp, { ...kind.top, worlds: object, candidates: object });
+  if (exp.solver !== undefined) need("", exp, { solver });
   if (exp.layout) need("layout.", exp.layout, { width: whole, height: whole, grid: pair, output: pair, state: pair });
   if (exp.outputs) need("outputs.", exp.outputs, Object.fromEntries(Object.keys(exp.outputs).map((k) => [k, pair])));
-  for (const [name, w] of Object.entries(exp.worlds)) need(`worlds.${name}.`, w, kind.world);
+  for (const [name, w] of Object.entries(exp.worlds)) {
+    need(`worlds.${name}.`, w, kind.world);
+    // Extra strings are written as text, one character for each byte.
+    if (w.also !== undefined) need(`worlds.${name}.`, w, { also: [(v) => Array.isArray(v) && v.length > 0 &&
+      v.every((t) => typeof t === "string" && /^[\0-\xff]*$/.test(t) && w.lengths?.includes(t.length)), "a list of strings, each with one of the world's lengths and no character above 255"] });
+  }
   for (const [name, c] of Object.entries(exp.candidates)) need(`candidates.${name}.`, c, kind.candidate);
   for (const name of files) readNamed(dir, name);
   return exp;

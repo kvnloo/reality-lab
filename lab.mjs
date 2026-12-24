@@ -265,6 +265,7 @@ const prove = async (client, wasm, hex, spec, hints) => {
   // The compiled zero sometimes says REFUTED without a counterexample. Ask again, at most three
   // times in all, and report it. A refutation that never brings a counterexample still fails its row.
   let asked = 0;
+  const solver = exp.solver; // zerolang's own choice unless the experiment names one
   const limit = 60_000; // for a loop proof. zerolang's own limit is 15 seconds, which a busy machine can reach
   const insist = async (ask) => {
     for (let i = 1; ; i++) {
@@ -274,12 +275,12 @@ const prove = async (client, wasm, hex, spec, hints) => {
     }
   };
   const cli = await insist(() => zero(["--experimental=prove", "prove", "--target", "wasm32", "--wasm", wasm, "--func", exp.export, "--spec", join(dir, spec),
-    ...(hints ? ["--hints", join(dir, hints), "--timeout-ms", String(limit)] : []), "--no-cache"]));
+    ...(hints ? ["--hints", join(dir, hints), "--timeout-ms", String(limit)] : []), ...(solver ? ["--solver", solver] : []), "--no-cache"]));
   let proof = cli, viaAgent;
   if (client) {
     // The agent gives file names, not packed bytes. The hashes show both sides proved the same thing.
     try {
-      proof = await insist(() => proveWith(client, { target: "wasm32", hex, func: exp.export, spec, ...(hints && { hints, timeout_ms: limit }), no_cache: true }));
+      proof = await insist(() => proveWith(client, { target: "wasm32", hex, func: exp.export, spec, ...(hints && { hints, timeout_ms: limit }), ...(solver && { solver }), no_cache: true }));
     } catch (e) { proof = { verdict: "ERROR", code: "agent-failed", message: e.message }; }
     const differs = ["verdict", "code", "code_sha256", "spec_sha256", "vc_set_sha256"].filter((k) => proof[k] !== cli[k]);
     viaAgent = { cli: cli.verdict, same: differs.length === 0, ...(differs.length && { differs }) };
@@ -313,7 +314,7 @@ const checkBuffers = async (client) => {
     };
     for (const [name, cand] of Object.entries(exp.candidates)) {
       const key = sha([tool, runner, sha(readFileSync(new URL("./buffer.mjs", import.meta.url))), process.version, "buffer", exp.export,
-        ...[cand.hex, cand.hints, w.spec, exp.oracle].map((f) => sha(read(f))), w.lengths.join(), w.fill].join("|"));
+        ...[cand.hex, cand.hints, w.spec, exp.oracle].map((f) => sha(read(f))), w.lengths.join(), w.fill, JSON.stringify(w.also ?? []), exp.solver ?? ""].join("|"));
       const cell = join(cache, key + ".json"), reused = !fresh && existsSync(cell);
       let r;
       if (reused) r = JSON.parse(readFileSync(cell, "utf8"));
@@ -351,7 +352,7 @@ const checkFunctions = async (client) => {
   for (const [name, cand] of Object.entries(exp.candidates)) {
     for (const [world, w] of Object.entries(exp.worlds)) {
       // Every input that can change the answer is in the key, so an edit reruns only its own cells.
-      const key = sha([tool, runner, process.version, exp.export, sha(read(cand.hex)), sha(read(w.spec)), sha(read(exp.oracle)), w.domain.join()].join("|"));
+      const key = sha([tool, runner, process.version, exp.export, sha(read(cand.hex)), sha(read(w.spec)), sha(read(exp.oracle)), w.domain.join(), exp.solver ?? ""].join("|"));
       const file = join(cache, key + ".json");
       const reused = !fresh && existsSync(file);
       let r;
