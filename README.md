@@ -160,7 +160,7 @@ Open challenges:
 - Add a third clock: 30 samples per second played at 24 frames per second.
 - Beat `grouped`'s step counts in `experiments/peg-world`.
 - Write a candidate that is proved for four products in `experiments/pixel-rounding` with a smaller code section than
-  `multiply` (25 bytes).
+  `multiply` (25 bytes). [Start here](https://github.com/kvnloo/reality-lab/issues/9).
 
 Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 
