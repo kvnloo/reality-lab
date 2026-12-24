@@ -265,6 +265,7 @@ const prove = async (client, wasm, hex, spec, hints) => {
   // The compiled zero sometimes says REFUTED without a counterexample. Ask again, at most three
   // times in all, and report it. A refutation that never brings a counterexample still fails its row.
   let asked = 0;
+  const limit = 60_000; // for a loop proof. zerolang's own limit is 15 seconds, which a busy machine can reach
   const insist = async (ask) => {
     for (let i = 1; ; i++) {
       const p = await ask();
@@ -273,12 +274,12 @@ const prove = async (client, wasm, hex, spec, hints) => {
     }
   };
   const cli = await insist(() => zero(["--experimental=prove", "prove", "--target", "wasm32", "--wasm", wasm, "--func", exp.export, "--spec", join(dir, spec),
-    ...(hints ? ["--hints", join(dir, hints)] : []), "--no-cache"]));
+    ...(hints ? ["--hints", join(dir, hints), "--timeout-ms", String(limit)] : []), "--no-cache"]));
   let proof = cli, viaAgent;
   if (client) {
     // The agent gives file names, not packed bytes. The hashes show both sides proved the same thing.
     try {
-      proof = await insist(() => proveWith(client, { target: "wasm32", hex, func: exp.export, spec, ...(hints && { hints }), no_cache: true }));
+      proof = await insist(() => proveWith(client, { target: "wasm32", hex, func: exp.export, spec, ...(hints && { hints, timeout_ms: limit }), no_cache: true }));
     } catch (e) { proof = { verdict: "ERROR", code: "agent-failed", message: e.message }; }
     const differs = ["verdict", "code", "code_sha256", "spec_sha256", "vc_set_sha256"].filter((k) => proof[k] !== cli[k]);
     viaAgent = { cli: cli.verdict, same: differs.length === 0, ...(differs.length && { differs }) };

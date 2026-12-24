@@ -155,6 +155,9 @@ try {
   fails("an interpreter with another answer", early2(), [/V8 returns 1 but zero trace returns 0$/], standIn((argv, o) => { if (argv[0] === "trace") o.values[0].hex = "0x00000000"; }));
   fails("an interpreter that writes", early2(), [/V8 returns 1 but zero trace wrote to memory$/], standIn((argv, o) => { if (argv[0] === "trace") o.memDumpHex = "ff" + o.memDumpHex.slice(2); }));
   fails("an interpreter that does not trap", past2(), [/V8 trapped but zero trace stopped: out of fuel$/], standIn((argv, o) => { if (argv[0] === "trace") { o.status = "exhausted"; o.reason = "out of fuel"; } }));
+  fails("a proof of something false", small("stops-early", "even length", (d) => claim(d, "stops-early", "even length", "PROVED")),
+    [/: the proof passed, but V8 and the oracle differ for \d+ of \d+ runs, first for length 2 at address 0 \(bytes 3000\): V8 returns 1, the oracle says 0$/],
+    standIn((argv, o) => { if (o.verdict === "REFUTED") { o.verdict = "PROVED"; delete o.counterexample; } }));
   const lost = fails("a counterexample that never comes", past2(), [/: the refutation came without a counterexample to replay$/], standIn((argv, o) => { delete o.counterexample; }));
   assert.equal(lost.asked, 3);
   fails("a counterexample of another length", past2(), [/the counterexample has length 5, which this world does not cover$/],
