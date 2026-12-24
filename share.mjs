@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RESULT = "result.json", ORIGIN = "fork.json";
-const ENGINE = ["lab.mjs", "mcp.mjs", "share.mjs"];
+const ENGINE = ["lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs"];
 const here = fileURLToPath(new URL(".", import.meta.url));
 const sha = (x) => createHash("sha256").update(x).digest("hex");
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
@@ -58,7 +58,10 @@ const measure = (dir, files) => {
     const r = spawnSync(process.execPath, [join(here, "lab.mjs"), "check", clean, "--fresh"], { encoding: "utf8", maxBuffer: 1 << 26 });
     let out;
     try { out = JSON.parse(r.stdout); } catch { throw new Error(`the check did not finish: ${(r.stderr || r.stdout || String(r.error ?? r.signal)).trim()}`); }
-    if (r.status !== 0 || out.ok !== true) return { failed: out.rows };
+    if (r.status !== 0 || out.ok !== true) {
+      process.stderr.write(r.stderr); // why each row failed
+      return { failed: out.rows };
+    }
     let forkedFrom = null;
     if (files[ORIGIN]) {
       const origin = json(join(clean, ORIGIN));

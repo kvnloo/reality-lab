@@ -11,7 +11,11 @@ things for every candidate in every world:
 3. If the proof fails, replays the solver's counterexample in V8 and in zerolang's interpreter.
 
 It exits 1 if the proof, the exhaustive run and the replay disagree, or if a verdict differs from the one the
-experiment expects.
+experiment expects. The full result is JSON on stdout. Each row that fails also gets one line on stderr that says why:
+
+```
+FAILED short in 24s: experiment.json expects PROVED, but the result is REFUTED; V8 and the oracle differ for 3 of 576 inputs, first at 527
+```
 
 ## Run it
 
@@ -194,7 +198,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-coverage.mjs`, `test-compare.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 
