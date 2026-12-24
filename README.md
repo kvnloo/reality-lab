@@ -181,6 +181,23 @@ memory, and compares it with the oracle. zerolang's counterexample names an addr
 `zero spec-eval` whether the spec accepts the oracle's answers and refuses the opposite ones, on a sample of those strings.
 `test-buffer.mjs` checks that wrong claims, candidates, hints, specs, oracles and interpreters all fail.
 
+## Does this path go up a folder?
+
+A program that joins a path from a stranger to a folder of its own must notice a `..` segment. zerolang's catalog has an x86-64
+routine for it, [`path/has_dotdot`](https://github.com/vercel-labs/zerolang/tree/2f06b73c/catalog/path/has_dotdot%400.0.0).
+`experiments/dotdot-path` follows its written rule in WebAssembly: `..` counts only as a whole segment, so `a/../b` has one and
+`a/..b` does not.
+
+| Candidate | Paths up to 2 bytes | Paths up to 16 bytes |
+| --- | --- | --- |
+| `last-four`: compare the last four bytes read with `/../`, as if a slash came before and after the path | proved | proved |
+| `any-two-dots`: any two dots in a row | proved | refuted, `...` is a file name |
+| `between-slashes`: look for `/../` only | refuted, misses `..` | refuted, also misses `../a` and `a/..` |
+
+A path like `a/../b` has several unusual bytes, so the world lists some under `also`, and `lab check` runs those too. The
+experiment also sets `"solver": "bitwuzla"`. With `last-four`, zerolang's own choice of solver gave no verdict in 60 seconds, and
+Bitwuzla alone takes less than one. `test-dotdot.mjs` checks both settings, and that wrong claims, candidates and oracles fail.
+
 ## Fork it
 
 ```sh
@@ -235,6 +252,9 @@ Open challenges:
   `multiply` (25 bytes). [Start here](https://github.com/kvnloo/reality-lab/issues/9).
 - Write a candidate that is proved for every code point in `experiments/hex-digit` with a smaller code section than
   `two-checks` (30 bytes). To start, fork the experiment, copy `two-checks.hex`, and look at what the `if` costs.
+- Write a candidate that is proved for paths up to 16 bytes in `experiments/dotdot-path` with a smaller code section than
+  `last-four` (75 bytes). To start, fork the experiment, copy `last-four.hex` and its hints, and look at how the end of the path
+  is handled. The hints name the byte offset of the loop, so change that if the loop moves.
 
 Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 
@@ -244,7 +264,8 @@ Proof experiments take one `i32` input and return one `i32`. The proof covers th
 or a whole renderer.
 
 A buffer experiment has one read-only string of at most 256 bytes and one page of memory. A mistake that needs two unusual
-bytes at once can be refuted by the proof while V8 finds nothing, and the check then fails instead of guessing.
+bytes at once can be refuted by the proof while V8 finds nothing, and the check then fails instead of guessing. List strings that
+show such a mistake under `also`.
 
 The ocean and peg-world results are checked on their declared worlds, not proved for all possible inputs. Ocean covers
 whole milliseconds of the 10-second loop at 1080 by 1080, from the default camera to each of the other two, and only the
@@ -255,7 +276,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-hex.mjs`, `test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-hex.mjs`, `test-buffer.mjs`, `test-dotdot.mjs`, `test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 
