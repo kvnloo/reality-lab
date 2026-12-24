@@ -54,8 +54,8 @@ your own checkout rather than the copy inside an untrusted fork.
 
 ## Running all checks locally
 
-Requirements: Node 24, `z3` (and optionally `bitwuzla`), and `zero` 0.17.0 or newer. With 0.17.0, `test-coverage.mjs`
-also needs git and a network connection.
+Requirements: Node 24, `z3` (and optionally `bitwuzla`), and `zero` 0.17.0 or newer. `test-compare.mjs`, and
+`test-coverage.mjs` with 0.17.0, also need git and a network connection.
 
 ```sh
 export ZERO=/path/to/zero
@@ -67,6 +67,9 @@ node ci.mjs agent
 
 # One experiment
 node lab.mjs check experiments/frame-clock --fresh
+
+# What changes with the newest zerolang
+node compare.mjs main
 ```
 
 ## Problems found in zerolang

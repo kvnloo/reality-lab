@@ -153,6 +153,22 @@ not part of the result, so notes can change.
 A matching replay means the result is reproducible, not that the experiment is safe or honest: whoever wrote the fork
 also wrote its oracle. Read `oracle.mjs` before you replay a stranger's fork, and don't run the engine files inside it.
 
+## Try the newest zerolang
+
+`compare.mjs` runs the experiments with your `ZERO` and with another zerolang, and lists every verdict, count or step that
+differs:
+
+```sh
+ZERO=/path/to/zero node compare.mjs main
+ZERO=/path/to/zero node compare.mjs <commit> experiments/peg-world
+```
+
+A commit or branch is fetched from GitHub and run from source, so this needs git and a network connection, and it runs
+that commit's code on your machine. A path to another `zero` works too. It exits 0 if nothing differs, 1 if something
+does, and 2 if the comparison could not be made, for example because an experiment already fails with your `ZERO`. A
+different counterexample is not listed, because a solver may pick another one. A step count can differ while every check
+still passes, so `lab check` alone would not show it.
+
 Open challenges:
 
 - Find the longest world in which `short` is still correct, and prove it.
@@ -178,7 +194,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-coverage.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-coverage.mjs`, `test-compare.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 
