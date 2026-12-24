@@ -29,8 +29,10 @@ A stack trace from the engine is a bug in it, so please open an issue.
 ## Run it
 
 Needs Node 24, `z3`, and `zero` 0.17.0 or newer from the
-[zerolang releases](https://github.com/vercel-labs/zerolang/releases). Tested with the 0.17.0 release on an Apple silicon
-Mac.
+[zerolang releases](https://github.com/vercel-labs/zerolang/releases). CI runs everything on Linux with the 0.17.0 release.
+On 2026-12-24 everything also passed on Linux with zerolang 0.18.0, compiled from
+[its release commit](https://github.com/vercel-labs/zerolang/commit/137dfac2cce86dabb3aa393b169bbac8ea5cd45e) because no
+0.18.0 download existed yet. The older experiments were also run on an Apple silicon Mac with 0.17.0.
 
 ```sh
 ZERO=/path/to/zero node lab.mjs check experiments/frame-clock
@@ -94,8 +96,8 @@ add four products before rounding once. In every candidate, `t` is the sum plus 
 Coverage does not find it either. Two passing cases, the smallest and largest sums, run every byte of `three-shift`, so
 `zero coverage` reports 100%. The proof still refutes the same file at 130,943. `test-coverage.mjs` checks both results
 together, and does it again with a branch added, where leaving out one case drops coverage below 100% and fails.
-`zero coverage --wasm` is newer than the 0.17.0 release. With an older `zero`, the test downloads zerolang's source at a
-fixed commit and uses it for coverage only, so it needs git and a network connection.
+`zero coverage --wasm` arrives in 0.18.0, and the test uses it when `zero` has it. With 0.17.0, the test downloads
+zerolang's source at a fixed commit and uses it for coverage only, so it needs git and a network connection.
 
 ## Is this a hex digit?
 
