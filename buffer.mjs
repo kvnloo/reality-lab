@@ -70,16 +70,38 @@ export const findBytes = (runner, oracle, { fill, also }, at, length) => {
   return found ?? { at, length, bytes: null };
 };
 
-// The same run in zerolang's interpreter. Memory goes in as pieces, because one argument may not hold a whole page.
-export const interpret = (zero, wasm, name, { at, length, bytes, around: byte }) => {
+// The same run in zerolang's interpreter, which also counts steps. Memory goes in as pieces, because one argument may not hold a whole page.
+const trace = (zero, wasm, name, { at, length, bytes, around: byte }) => {
   const image = Buffer.alloc(PAGE, byte), piece = 16384;
   Buffer.from(bytes, "hex").copy(image, at);
   const writes = [0, 1, 2, 3].flatMap((i) => ["--mem-write", `${i * piece}:${image.toString("hex", i * piece, (i + 1) * piece)}`]);
   const t = zero(["trace", "--wasm", wasm, "--invoke", name, "--arg", `i32:${at}`, "--arg", `i32:${length}`, ...writes,
     "--max-steps", "1", "--no-memory-events", "--mem-dump", `0:${PAGE}`, "--json"]);
-  if (t.status === "trapped") return "trapped";
-  if (t.status !== "returned") return `stopped: ${t.reason ?? t.message}`;
-  return t.memDumpHex === image.toString("hex") ? Number(t.values[0].hex) : "wrote to memory";
+  const answer = t.status === "trapped" ? "trapped" : t.status !== "returned" ? `stopped: ${t.reason ?? t.message}`
+    : t.memDumpHex === image.toString("hex") ? Number(t.values[0].hex) : "wrote to memory";
+  return { answer, steps: t.steps };
+};
+export const interpret = (...run) => trace(...run).answer;
+
+// Does the routine take the same number of steps for every string of one length? This is a count over a sample, not a proof: for each
+// length, the string that is `fill` everywhere, then with each byte changed once, then with all of them changed, then the ones in `also`.
+// All strings of one length sit at the same address. `differ` is the first pair that takes different steps.
+export const countSteps = (zero, runner, wasm, name, { lengths, fill, also }) => {
+  let runs = 0, differ = null, disagree = null;
+  for (const length of lengths) {
+    const at = PAGE - length, plain = Buffer.alloc(length, fill), other = fill ^ 255;
+    const changed = [...plain.keys()].map((i) => { const s = Buffer.from(plain); s[i] = other; return s; });
+    let first = null;
+    runner.reset(fill);
+    for (const s of [plain, ...changed, ...(length > 1 ? [Buffer.alloc(length, other)] : []), ...extra(also, length)]) {
+      const bytes = s.toString("hex"), v8 = runner.run(at, s), { answer, steps } = trace(zero, wasm, name, { at, length, bytes, around: fill });
+      runs++;
+      if (answer !== v8) disagree ??= { at, length, bytes, v8, zero: answer };
+      first ??= { bytes, steps };
+      if (steps !== first.steps) differ ??= { at, length, strings: [first, { bytes, steps }] };
+    }
+  }
+  return { same: differ === null, runs, differ, disagree };
 };
 
 // V8 uses the oracle and the solver uses the spec, so this checks that the two ask for the same thing. For each string, `zero spec-eval`

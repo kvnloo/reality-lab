@@ -211,6 +211,34 @@ path. That is true, but it leaves out the rule about `..`, and zerolang then pro
 this spec accepts both. So a weak spec can be caught even when the candidate is right, but a gap that no sampled string shows
 would be missed. To see it, fork the experiment and change `16.spec.json` to `weak.spec.json` in `experiment.json`.
 
+## Does the time give the answer away?
+
+If a check stops at the first byte that is not zero, its running time says where that byte is. That matters when the string is a
+secret. zerolang's catalog has an x86-64 routine that avoids it,
+[`crypto/ct_is_zero`](https://github.com/vercel-labs/zerolang/tree/e3f78cc1/catalog/crypto/ct_is_zero%400.0.0).
+`experiments/zero-string` asks the same question in WebAssembly, for strings of up to 16 bytes. All three candidates give the right
+answer, and the proof of the answer cannot tell them apart:
+
+| Candidate | Right answer | Same steps for every string of one length tried | zerolang's constant-time check |
+| --- | --- | --- | --- |
+| `stops-at-first`: return at the first byte that is not zero | proved | no | refused, branches on the string |
+| `or-all`: combine every byte, then look once | proved | yes | passes |
+| `branch-each`: an `if` for each byte, equally long both ways | proved | yes | refused, branches on the string |
+
+**Equal steps are not a proof of constant time.** A candidate can claim `"steps": "same"` or `"steps": "differ"`, and `lab check`
+counts WebAssembly steps in zerolang's interpreter for a sample of strings of each length. When they differ, it names two strings
+of one length and the steps for each. That finds a leak, but it cannot rule one out: `branch-each` takes equal steps, and a processor
+can still run the two sides of a branch at different speeds. zerolang has a stricter check that follows the secret through the code:
+
+```sh
+cd experiments/zero-string
+zero pack --file or-all.hex --out /tmp/or-all.wasm
+zero --experimental=prove prove --target wasm32 --wasm /tmp/or-all.wasm --func is_zero --spec secret.spec.json --mode side-channel
+```
+
+`secret.spec.json` is `16.spec.json` with the string and the answer marked secret. This check accepts only some shapes of loop, and says
+`unbounded-loop` for the others. It also covers the WebAssembly only, not the machine code an engine makes from it. `test-zero.mjs` checks every cell of the table, and that wrong claims and a wrong interpreter fail.
+
 ## Fork it
 
 ```sh
@@ -289,7 +317,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-hex.mjs`, `test-buffer.mjs`, `test-dotdot.mjs`, `test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-hex.mjs`, `test-buffer.mjs`, `test-dotdot.mjs`, `test-zero.mjs`, `test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 

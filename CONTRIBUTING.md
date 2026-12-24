@@ -26,7 +26,8 @@ A counterexample or a harder world that breaks an existing candidate is as valua
      in V8 against an independent `oracle.mjs`, and replayed on counterexamples in V8 and `zero trace`.
    - **Buffer** (`"kind": "buffer"`): `(address, length) -> i32` exports that read a string and write nothing, proved with
      loop hints for every string the spec allows. V8 runs strings with one unusual byte, and any listed under a world's
-     `also`, against `oracle.mjs`, and counterexamples are replayed in V8 and `zero trace`.
+     `also`, against `oracle.mjs`, and counterexamples are replayed in V8 and `zero trace`. A candidate can also claim
+     `"steps": "same"` or `"differ"`: whether `zero trace` counts equal steps for a sample of strings of each length.
    - **Effects** (`"kind": "effects"`): claims about which declared memory output ranges change between two calls,
      swept in V8 and replayed cold byte-for-byte in V8 and `zero trace`.
    - **Incremental** (`"kind": "incremental"`): stateful updates checked move-by-move against a full-recompute baseline

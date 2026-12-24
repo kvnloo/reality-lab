@@ -27,7 +27,7 @@ export const proofReasons = (r, { domain: [from, to], expect }) => {
   return why;
 };
 
-export const bufferReasons = (r, { lengths, expect }) => {
+export const bufferReasons = (r, { lengths, expect, steps }) => {
   if (r.verdict !== "PROVED" && r.verdict !== "REFUTED")
     return [`${r.agent !== undefined ? "zero mcp" : "zero prove"} reached no verdict (${r.verdict})${r.message ? `: ${r.message}` : ""}`];
   const why = [], surprise = wanted(r, expect);
@@ -44,6 +44,15 @@ export const bufferReasons = (r, { lengths, expect }) => {
       if (r.replay.bytes === null) why.push(`no string tried is wrong for the counterexample, ${string(r.replay)}, so the hints may be too weak to prove this`);
       else if (r.replay.v8 !== r.replay.zero) why.push(`for ${string(r.replay)}, V8 ${says(r.replay.v8)} but zero trace ${says(r.replay.zero)}`);
     }
+  }
+  if (steps) {
+    const { same, runs, differ, disagree } = r.steps;
+    if (steps === "same" && !same) {
+      const [a, b] = differ.strings;
+      why.push(`experiment.json says the steps are the same, but for length ${differ.length} at address ${differ.at}, zero trace takes ${a.steps} for bytes ${a.bytes} and ${b.steps} for bytes ${b.bytes}`);
+    }
+    if (steps === "differ" && same) why.push(`experiment.json says the steps differ, but in ${runs} runs, zero trace takes the same number for every string of one length`);
+    if (disagree) why.push(`while counting steps for ${string(disagree)}, V8 ${says(disagree.v8)} but zero trace ${says(disagree.zero)}`);
   }
   if (r.spec.wrong > 0) why.push(`the spec and the oracle disagree in ${r.spec.wrong} of ${r.spec.cases} cases, first ${r.spec.first}`);
   if (r.agent?.same === false) why.push(`zero mcp and the command line gave a different ${list(r.agent.differs)}`);

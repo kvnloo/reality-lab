@@ -1,0 +1,35 @@
+{
+  "schema": "reality-lab-experiment-v0",
+  "id": "zero-string",
+  "kind": "buffer",
+  "question": "Which ways of checking that a string is all zero bytes give the right answer, and which also take the same number of steps for every string of one length?",
+  "export": "is_zero",
+  "oracle": "oracle.mjs",
+  "worlds": {
+    "up to 16 bytes": {
+      "spec": "16.spec.json",
+      "lengths": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+      "fill": 0
+    }
+  },
+  "candidates": {
+    "stops-at-first": {
+      "hex": "stops-at-first.hex",
+      "hints": "stops-at-first.hints.json",
+      "steps": "differ",
+      "expect": { "up to 16 bytes": "PROVED" }
+    },
+    "or-all": {
+      "hex": "or-all.hex",
+      "hints": "or-all.hints.json",
+      "steps": "same",
+      "expect": { "up to 16 bytes": "PROVED" }
+    },
+    "branch-each": {
+      "hex": "branch-each.hex",
+      "hints": "branch-each.hints.json",
+      "steps": "same",
+      "expect": { "up to 16 bytes": "PROVED" }
+    }
+  }
+}
