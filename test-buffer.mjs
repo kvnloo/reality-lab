@@ -182,7 +182,7 @@ try {
   assert.equal(lab(["check", fork, "--fresh"], ZERO, fork).status, 0, "a fork runs with its own engine files");
   assert.equal(lab(["record", fork]).status, 0);
   assert.equal(lab(["replay", fork]).status, 0);
-  edit(fork, "result.json", (r) => { r.rows[0].inputs++; });
+  edit(fork, "result.json", (r) => { assert.ok(r.rows[0].inputs > 0, "the number of runs is recorded"); r.rows[0].inputs++; });
   assert.equal(lab(["replay", fork]).status, 1, "a changed number of runs fails the replay");
   passed.push("fork, record and replay");
 
