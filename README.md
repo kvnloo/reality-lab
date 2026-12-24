@@ -97,6 +97,23 @@ together, and does it again with a branch added, where leaving out one case drop
 `zero coverage --wasm` is newer than the 0.17.0 release. With an older `zero`, the test downloads zerolang's source at a
 fixed commit and uses it for coverage only, so it needs git and a network connection.
 
+## Is this a hex digit?
+
+A parser must accept `0-9`, `A-F` and `a-f`, and nothing else. zerolang's catalog has a proved x86-64 routine for a whole
+string of them, [`codec/hex_is_valid`](https://github.com/vercel-labs/zerolang/tree/4780f00e/catalog/codec/hex_is_valid%400.0.0).
+`experiments/hex-digit` asks about one character in WebAssembly: which ways of checking are exact for every byte, and which
+are still exact for every Unicode code point? Setting bit 32 turns `A-F` into `a-f`, so one range check covers both.
+
+| Candidate | Byte (0 to 255) | Code point (0 to 1,114,111) |
+| --- | --- | --- |
+| `fold-first`: set bit 32, then check both ranges | refuted, 10 wrong, first at 16 | refuted, the same 10 |
+| `low-byte`: keep the low 8 bits, then check | proved | refuted, 95,722 wrong, first at 304 |
+| `two-checks`: check `0-9`, set bit 32, check `a-f` | proved | proved |
+
+`fold-first` also turns the control characters 16 to 25 into `0-9`. It is right for every byte used in the routine's 11
+public test cases, so those bytes alone would not catch it; checking all 256 does. `low-byte` takes `İ` (304) for `0`.
+`test-hex.mjs` checks both facts, and that wrong claims, worlds, specs, bytes and oracles all fail.
+
 ## What does moving the camera change?
 
 `experiments/ocean-effects` runs zerolang's ocean example unmodified and asks which of its nine outputs change when
@@ -190,6 +207,8 @@ Open challenges:
 - Beat `grouped`'s step counts in `experiments/peg-world`.
 - Write a candidate that is proved for four products in `experiments/pixel-rounding` with a smaller code section than
   `multiply` (25 bytes). [Start here](https://github.com/kvnloo/reality-lab/issues/9).
+- Write a candidate that is proved for every code point in `experiments/hex-digit` with a smaller code section than
+  `two-checks` (30 bytes). To start, fork the experiment, copy `two-checks.hex`, and look at what the `if` costs.
 
 Our own answers to the first three are in `solutions/`, kept apart so you can try them first.
 
@@ -207,7 +226,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-hex.mjs`, `test-coverage.mjs`, `test-compare.mjs`, `test-reasons.mjs`, `test-start.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 

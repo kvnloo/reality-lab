@@ -1,0 +1,22 @@
+0000: 00 61 73 6d           ; magic \0asm
+0004: 01 00 00 00           ; version 1
+0008: 01 06                 ; type section, 6 bytes
+000a: 01 60 01 7f 01 7f     ; 1 type: (i32) -> (i32)
+0010: 03 02                 ; function section, 2 bytes
+0012: 01 00                 ; 1 function, type 0
+0014: 05 04                 ; memory section, 4 bytes
+0016: 01 01 01 01           ; 1 memory, min 1 page, max 1 page
+001a: 07 0a                 ; export section, 10 bytes
+001c: 01 06 73 61 6d 70 6c 65 00 00  ; 1 export: "sample" -> func 0
+0026: 0a 24                 ; code section, 36 bytes
+0028: 01 22                 ; 1 body, 34 bytes
+002a: 00                    ; 0 locals
+002b: 20 00 41 ff 01 71     ; local.get 0, i32.const 255, i32.and
+0031: 22 00                 ; local.tee 0 (keep only the low byte)
+0033: 41 30 6b              ; i32.const 48, i32.sub
+0036: 41 0a 49              ; i32.const 10, i32.lt_u (0-9)
+0039: 04 7f 41 01 05        ; if (result i32), i32.const 1, else
+003e: 20 00 41 20 72        ; local.get 0, i32.const 32, i32.or (A-F become a-f)
+0043: 41 e1 00 6b           ; i32.const 97, i32.sub
+0047: 41 06 49              ; i32.const 6, i32.lt_u (a-f)
+004a: 0b 0b                 ; end if, end
