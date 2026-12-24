@@ -65,5 +65,6 @@ export const incrementalReasons = (r, { baseline, expect }) => {
   return why;
 };
 
-// One line per failed row, whatever the names or tool messages contain.
-export const line = (r, why) => `FAILED ${r.candidate} in ${r.world}: ${why.join("; ") || "no reason found, see its row"}`.replace(/[\s\p{Cc}]+/gu, " ").trim();
+// Always one line, whatever the names or tool messages contain.
+export const oneLine = (s) => s.replace(/[\s\p{Cc}]+/gu, " ").trim();
+export const line = (r, why) => oneLine(`FAILED ${r.candidate} in ${r.world}: ${why.join("; ") || "no reason found, see its row"}`);

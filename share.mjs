@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RESULT = "result.json", ORIGIN = "fork.json";
-const ENGINE = ["lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs"];
+const ENGINE = ["lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs", "start.mjs"];
 const here = fileURLToPath(new URL(".", import.meta.url));
 const sha = (x) => createHash("sha256").update(x).digest("hex");
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
@@ -57,7 +57,7 @@ const measure = (dir, files) => {
     if (!same(hashes(clean), files)) throw new Error("the files changed while they were being copied");
     const r = spawnSync(process.execPath, [join(here, "lab.mjs"), "check", clean, "--fresh"], { encoding: "utf8", maxBuffer: 1 << 26 });
     let out;
-    try { out = JSON.parse(r.stdout); } catch { throw new Error(`the check did not finish: ${(r.stderr || r.stdout || String(r.error ?? r.signal)).trim()}`); }
+    try { out = JSON.parse(r.stdout); } catch { throw new Error(`the check did not finish: ${(r.stderr || r.stdout || String(r.error ?? r.signal)).trim().replaceAll(clean, dir)}`); }
     if (r.status !== 0 || out.ok !== true) {
       process.stderr.write(r.stderr); // why each row failed
       return { failed: out.rows };
