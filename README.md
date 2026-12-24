@@ -78,6 +78,12 @@ add four products before rounding once. In every candidate, `t` is the sum plus 
 `three-shift` is wrong for only 3 of 260,101 sums, each by one level, so random testing can easily miss it.
 `test-pixels.mjs` checks that wrong claims, worlds, bytes and oracles all fail.
 
+Coverage does not find it either. Two passing cases, the smallest and largest sums, run every byte of `three-shift`, so
+`zero coverage` reports 100%. The proof still refutes the same file at 130,943. `test-coverage.mjs` checks both results
+together, and does it again with a branch added, where leaving out one case drops coverage below 100% and fails.
+`zero coverage --wasm` is newer than the 0.17.0 release. With an older `zero`, the test downloads zerolang's source at a
+fixed commit and uses it for coverage only, so it needs git and a network connection.
+
 ## What does moving the camera change?
 
 `experiments/ocean-effects` runs zerolang's ocean example unmodified and asks which of its nine outputs change when
@@ -172,7 +178,7 @@ move per world.
 
 See `CONTRIBUTING.md` for how to fork or add an experiment, the hand-authored WebAssembly rule, and how to run the full
 test suite (`test-solutions.mjs`, `test-share.mjs`, `test-worlds.mjs`, `test-effects.mjs`, `test-pixels.mjs`,
-`test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
+`test-coverage.mjs`, `test-agent.mjs`, and `test-clone.mjs`). GitHub Actions runs all of them: `ci.mjs` finds them for `.github/workflows/ci.yml`.
 
 ## License
 
