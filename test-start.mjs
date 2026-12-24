@@ -40,7 +40,7 @@ const stopped = (name, dir, patterns, { flags = [], ...how } = {}) => {
   assert.equal(r.stdout, "", name);
   assert.equal(r.stderr.split("\n").length, 2, `${name}: ${r.stderr}`);
   assert.ok(r.stderr.startsWith(`CANNOT CHECK ${dir}: `) && r.stderr.endsWith("\n"), `${name}: ${r.stderr}`);
-  assert.doesNotMatch(r.stderr, /\bat \S+ \(|node:internal|\.mjs:\d+/, name);
+  assert.doesNotMatch(r.stderr, /\bat \S+ \(\S+:\d+|node:internal|\.mjs:\d+/, name);
   for (const p of patterns) assert.match(r.stderr, p, name);
   passed.push(name);
 };
@@ -72,6 +72,7 @@ try {
   writeFileSync(join(root, "local-zero"), "", { mode: 0o755 });
   stopped("ZERO is a bare file name", clock, [/"local-zero" is in this folder but not on PATH; set ZERO to its full path$/m], { zero: "local-zero", cwd: root });
   stopped("zero is not executable", clock, [/may not be run as a program; if it is zero, run chmod \+x on it/], { zero: script("#!/bin/sh\n", 0o644) });
+  stopped("ZERO goes through a file", clock, [/cannot run zero at ".*" \(ENOTDIR\)/, get], { zero: join(clock, "naive.hex", "zero") });
   stopped("zero needs a missing program", clock, [/exists, but the program or library it needs to start is missing/, get], { zero: script("#!/no/such/shell\n") });
   stopped("ZERO is another program", clock, [/is not zerolang's zero, its --version prints "v\d+\./, get], { zero: process.execPath });
   stopped("zero fails at once", clock, [/--version failed \(exit 3\): no good\S*; /, get], { zero: script("#!/bin/sh\necho no good >&2\nexit 3\n") });
@@ -80,9 +81,18 @@ try {
   stopped("zero has no mcp", clock, [/the agent path did not start: .*unknown-command/], { flags: ["--agent"],
     zero: script(`#!/bin/sh\n[ "$1" != mcp ] && exec '${ZERO}' "$@"\necho '{"error":"unknown-command"}'\nexit 2\n`) });
 
+  // An interpreter that gives up, in each kind that depends on it.
+  const gaveUp = script(`#!/bin/sh\n[ "$1" != trace ] && exec '${ZERO}' "$@"\necho '{"status":"stopped","reason":"out of fuel"}'\n`);
+  for (const kind of ["ocean-effects", "peg-world"]) {
+    const dir = copy(kind);
+    if (kind === "ocean-effects") change(dir, (e) => { for (const w of Object.values(e.worlds)) w.t = [0, 5]; });
+    stopped(`${kind}: zero trace gives up`, dir, [/zero trace stopped: out of fuel$/m], { zero: gaveUp });
+  }
+
   // The folder and experiment.json.
   stopped("a folder that does not exist", join(root, "nowhere"), [/there is no experiment\.json in .*nowhere; give the folder of an experiment/]);
   edited("experiment.json is cut off", "frame-clock", (d) => writeFileSync(join(d, "experiment.json"), '{\n  "schema": '), [/experiment\.json is not valid JSON: /]);
+  edited("experiment.json is a folder", "frame-clock", (d) => { rmSync(join(d, "experiment.json")); mkdirSync(join(d, "experiment.json")); }, [/cannot read experiment\.json in .* \(EISDIR\)$/m]);
   edited("experiment.json is null", "frame-clock", (d) => writeFileSync(join(d, "experiment.json"), "null"), [/unknown experiment schema/]);
   field("an unknown kind", "frame-clock", (e) => { e.kind = "proofs"; }, [/unknown experiment kind "proofs": use "effects" or "incremental"/]);
   field("no candidates", "frame-clock", (e) => { delete e.candidates; }, [/experiment\.json: candidates must be an object with at least one entry, but it is missing$/m]);
@@ -94,6 +104,11 @@ try {
   field("effects: a claim without changes", "ocean-effects", (e) => { delete e.candidates["view-only"].changes; }, [/candidates\.view-only\.changes must be a list, but it is missing$/m]);
   field("incremental: a layout without a grid", "peg-world", (e) => { delete e.layout.grid; }, [/layout\.grid must be a list of two whole numbers, but it is missing$/m]);
   field("incremental: a world without pegs", "peg-world", (e) => { delete e.worlds.flat.pegs; }, [/worlds\.flat\.pegs must be a list of lists, but it is missing$/m]);
+
+  field("effects: an argument that is not a number or t", "ocean-effects", (e) => { e.worlds.time.from[2] = "x"; e.worlds.time.t = [0, 5]; e.worlds.camera.t = [0, 5]; }, [/bad argument "x"$/m]);
+  field("incremental: a grid of the wrong size", "peg-world", (e) => { e.layout.width = 31; }, [/invalid incremental layout: grid must hold width times height bytes, and output one byte per column$/m]);
+  field("incremental: two pegs in one place", "peg-world", (e) => { e.worlds.flat.pegs.push([2, 0, 1]); }, [/world flat: duplicate peg at \(2, 0\)$/m]);
+  field("incremental: a move off the board", "peg-world", (e) => { e.worlds.flat.moves[0] = [2, 0, 32, 0]; }, [/world flat: move 0 out of bounds$/m]);
 
   // The files it names. Every one is looked for first, so the last candidate's file is missed before anything runs.
   const named = (f) => new RegExp(`experiment\\.json names ${f.replaceAll(".", "\\.")}, but there is no such file in .*; fix the name or add the file$`, "m");
@@ -114,6 +129,9 @@ try {
   bytes("a module with an import", "frame-clock", "naive.hex", (d, f) => writeFileSync(join(d, f),
     `00 61 73 6d 01 00 00 00  ; magic, version\n01 04 01 60 00 00        ; type 0: () -> ()\n02 07 01 01 61 01 62 00 00  ; import a.b, func type 0\n`),
     [/naive\.hex imports a\.b, and a module here may not import anything$/m]);
+  bytes("a module that traps as it starts", "frame-clock", "naive.hex", (d, f) => writeFileSync(join(d, f),
+    `00 61 73 6d 01 00 00 00  ; magic, version\n01 04 01 60 00 00        ; type 0: () -> ()\n03 02 01 00              ; 1 function, type 0\n08 01 00                 ; start func 0\n0a 05 01 03 00 00 0b     ; 1 body: unreachable, end\n`),
+    [/naive\.hex does not start: unreachable$/m]);
   field("a misspelled export", "frame-clock", (e) => { e.export = "sampel"; }, [/naive\.hex must export sampel; it exports sample$/m]);
   bytes("a module that traps", "frame-clock", "naive.hex", (d, f) => { swap(d, f, "00 20 00 0b", "00 00 01 0b"); change(d, (e) => { e.candidates = { naive: e.candidates.naive }; }); },
     [/a module stopped while running in V8: unreachable$/m]);
