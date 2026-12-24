@@ -1,0 +1,31 @@
+0000: 00 61 73 6d 01 00 00 00        ; magic \0asm, version 1
+0008: 01 07 01 60 02 7f 7f 01 7f     ; type 0: (i32 buf, i32 len) -> (i32)
+0011: 03 02 01 00                    ; 1 function, type 0
+0015: 05 04 01 01 01 01              ; 1 memory, min 1 page, max 1 page
+001b: 07 12 02                       ; 2 exports:
+001e: 06 6d 65 6d 6f 72 79 02 00     ; "memory" -> memory 0
+0027: 05 76 61 6c 69 64 00 00        ; "valid" -> func 0
+002f: 0a 6f 01 6d                    ; code section, 111 bytes: 1 body, 109 bytes
+0033: 01 03 7f                       ; 3 more locals, all i32: i (2), w (3) and c (4)
+0036: 03 40                          ; loop
+0038: 20 02 20 01 4f                 ; i >= len (unsigned)
+003d: 04 40 20 01 41 01 71 45 0f 0b  ; if so, return 1 for an even len and 0 for an odd one
+0047: 20 00 20 02 6a 2f 00 00        ; w = the two bytes at buf + i, even when only one is left
+004f: 22 03 41 ff 01 71              ; c = the first one
+0055: 22 04 41 30 6b 41 0a 4f        ; c - 48 >= 10 (unsigned)
+005d: 04 40                          ; if c is not 0-9
+005f: 20 04 41 20 72                 ; c | 32 (A-F become a-f)
+0064: 41 e1 00 6b 41 06 4f           ; that - 97 >= 6 (unsigned)
+006b: 04 40 41 00 0f 0b              ; if not a-f either, return 0
+0071: 0b                             ; end if
+0072: 20 03 41 08 76                 ; c = the second one
+0077: 22 04 41 30 6b 41 0a 4f        ; c - 48 >= 10 (unsigned)
+007f: 04 40                          ; if c is not 0-9
+0081: 20 04 41 20 72                 ; c | 32 (A-F become a-f)
+0086: 41 e1 00 6b 41 06 4f           ; that - 97 >= 6 (unsigned)
+008d: 04 40 41 00 0f 0b              ; if not a-f either, return 0
+0093: 0b                             ; end if
+0094: 20 02 41 02 6a 21 02           ; i = i + 2
+009b: 0c 00 0b                       ; next, end loop
+009e: 00                             ; unreachable: the loop only leaves by return
+009f: 0b                             ; end

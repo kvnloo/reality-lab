@@ -138,6 +138,32 @@ interpreter. It also compares `grouped` with the oracle on 1,000 random boards.
 and `grouped` still takes over 100. On very crowded boards it can lose other moves too: we saw 1,195 against 1,188 with
 500 pegs. Its `build` also indexes every peg, and the table counts only moves.
 
+## Is this whole string hex?
+
+`experiments/hex-string` checks a string instead of one number. A string passes if its length is even and it holds only
+`0-9`, `A-F` and `a-f`, the same rule as zerolang's x86-64
+[`codec/hex_is_valid`](https://github.com/vercel-labs/zerolang/tree/4780f00e/catalog/codec/hex_is_valid%400.0.0).
+Each candidate gets an address and a length in one page of WebAssembly memory.
+
+| Candidate | Even lengths up to 16 | Any length up to 16 |
+| --- | --- | --- |
+| `one-by-one`: refuse an odd length, then read each byte | proved | proved |
+| `two-by-two`: read two bytes at a time | proved | refuted, reads one byte past an odd string |
+| `stops-early`: never looks at the last byte | refuted, accepts `30 00` | refuted |
+
+`two-by-two` still gives the right answer nearly everywhere. It fails only when an odd string ends at the last byte of
+memory, where the extra read traps.
+
+This kind of experiment (`"kind": "buffer"`) proves a candidate for every string of up to 16 bytes at every address where
+it fits. The loop needs help: each candidate has a `.hints.json` file that says what is true each time round. Wrong hints
+cannot make a wrong candidate pass, but weak ones can make a right candidate fail.
+
+V8 cannot run every string, so `lab check` runs each one with at most one byte different from `fill`, at both ends of
+memory, and compares it with the oracle. zerolang's counterexample names an address and a length but not the bytes, so
+`lab check` looks for bytes that fail there and replays them in V8 and in zerolang's interpreter. It also asks
+`zero spec-eval` whether the spec accepts the oracle's answers and refuses the opposite ones, on a sample of those strings.
+`test-buffer.mjs` checks that wrong claims, candidates, hints, specs, oracles and interpreters all fail.
+
 ## Fork it
 
 ```sh
@@ -197,6 +223,9 @@ Our own answers to the first three are in `solutions/`, kept apart so you can tr
 
 Proof experiments take one `i32` input and return one `i32`. The proof covers the sampling rule, not physical accuracy
 or a whole renderer.
+
+A buffer experiment has one read-only string of at most 256 bytes and one page of memory. A mistake that needs two unusual
+bytes at once can be refuted by the proof while V8 finds nothing, and the check then fails instead of guessing.
 
 The ocean and peg-world results are checked on their declared worlds, not proved for all possible inputs. Ocean covers
 whole milliseconds of the 10-second loop at 1080 by 1080, from the default camera to each of the other two, and only the

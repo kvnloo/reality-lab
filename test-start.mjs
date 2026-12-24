@@ -94,7 +94,7 @@ try {
   edited("experiment.json is cut off", "frame-clock", (d) => writeFileSync(join(d, "experiment.json"), '{\n  "schema": '), [/experiment\.json is not valid JSON: /]);
   edited("experiment.json is a folder", "frame-clock", (d) => { rmSync(join(d, "experiment.json")); mkdirSync(join(d, "experiment.json")); }, [/cannot read experiment\.json in .* \(EISDIR\)$/m]);
   edited("experiment.json is null", "frame-clock", (d) => writeFileSync(join(d, "experiment.json"), "null"), [/unknown experiment schema/]);
-  field("an unknown kind", "frame-clock", (e) => { e.kind = "proofs"; }, [/unknown experiment kind "proofs": use "effects" or "incremental"/]);
+  field("an unknown kind", "frame-clock", (e) => { e.kind = "proofs"; }, [/unknown experiment kind "proofs": use "buffer", "effects" or "incremental"/]);
   field("no candidates", "frame-clock", (e) => { delete e.candidates; }, [/experiment\.json: candidates must be an object with at least one entry, but it is missing$/m]);
   field("empty worlds", "frame-clock", (e) => { e.worlds = {}; }, [/experiment\.json: worlds must be an object with at least one entry, not \{\}$/m]);
   field("a world without a spec", "frame-clock", (e) => { delete e.worlds["24s"].spec; }, [/worlds\.24s\.spec must be a non-empty string, but it is missing$/m]);
@@ -154,7 +154,7 @@ try {
     ["while checking", "export const loadModule = (name, wasm, exports) => {", "export const loadModule = (name, wasm, exports) => { null.broken;"]]) {
     const engine = join(root, `engine-${n++}`);
     mkdirSync(engine);
-    for (const f of ["lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs", "start.mjs"]) copyFileSync(join(here, f), join(engine, f));
+    for (const f of ["buffer.mjs", "lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs", "start.mjs"]) copyFileSync(join(here, f), join(engine, f));
     swap(engine, "start.mjs", from, to);
     const r = lab(["check", copy("frame-clock")], { engine });
     assert.equal(r.status, 1);

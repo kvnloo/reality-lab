@@ -27,6 +27,29 @@ export const proofReasons = (r, { domain: [from, to], expect }) => {
   return why;
 };
 
+export const bufferReasons = (r, { lengths, expect }) => {
+  if (r.verdict !== "PROVED" && r.verdict !== "REFUTED")
+    return [`${r.agent !== undefined ? "zero mcp" : "zero prove"} reached no verdict (${r.verdict})${r.message ? `: ${r.message}` : ""}`];
+  const why = [], surprise = wanted(r, expect);
+  const says = (x) => typeof x === "number" ? `returns ${x}` : x;
+  const string = ({ at, length, bytes }) => `length ${length} at address ${at}${bytes ? ` (bytes ${bytes})` : ""}`;
+  const wrong = r.firstWrong && `V8 and the oracle differ for ${r.wrong} of ${r.inputs} runs, first for ${string(r.firstWrong)}: V8 ${says(r.firstWrong.v8)}, the oracle says ${r.firstWrong.expected}`;
+  if (surprise) why.push(r.verdict === "REFUTED" && wrong ? `${surprise}; ${wrong}` : surprise);
+  if (r.verdict === "PROVED" && wrong) why.push(`the proof passed, but ${wrong}`);
+  if (r.verdict === "REFUTED") {
+    if (r.wrong === 0) why.push(`the proof was refuted, but V8 and the oracle agree on all ${r.inputs} runs`);
+    if (r.replay === null) why.push("the refutation came without a counterexample to replay");
+    else {
+      if (!lengths.includes(r.replay.length)) why.push(`the counterexample has length ${r.replay.length}, which this world does not cover`);
+      if (r.replay.bytes === null) why.push(`no string tried is wrong for the counterexample, ${string(r.replay)}, so the hints may be too weak to prove this`);
+      else if (r.replay.v8 !== r.replay.zero) why.push(`for ${string(r.replay)}, V8 ${says(r.replay.v8)} but zero trace ${says(r.replay.zero)}`);
+    }
+  }
+  if (r.spec.wrong > 0) why.push(`the spec and the oracle disagree in ${r.spec.wrong} of ${r.spec.cases} cases, first ${r.spec.first}`);
+  if (r.agent?.same === false) why.push(`zero mcp and the command line gave a different ${list(r.agent.differs)}`);
+  return why;
+};
+
 export const effectsReasons = (r, { changes, expect }) => {
   const why = [], { from, to, changed } = r.example;
   const pair = `[${from}] to [${to}]`;

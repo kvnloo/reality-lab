@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const REPO = "https://github.com/vercel-labs/zerolang";
 // A solver may pick another counterexample or need another try, so those are not compared. `ok` still covers the replay.
-const FIELDS = ["verdict", "code", "wrong", "firstWrong", "pairs", "moves", "steps", "baselineSteps", "example", "ok"];
+const FIELDS = ["verdict", "code", "inputs", "spec", "wrong", "firstWrong", "pairs", "moves", "steps", "baselineSteps", "example", "ok"];
 const here = fileURLToPath(new URL(".", import.meta.url));
 const [ref, ...dirs] = process.argv.slice(2);
 if (!ref || [ref, ...dirs].some((a) => a.startsWith("-"))) {

@@ -39,13 +39,17 @@ const list = [Array.isArray, "a list"];
 const pair = [(v) => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger), "a list of two whole numbers"];
 const lists = [(v) => Array.isArray(v) && v.every(Array.isArray), "a list of lists"];
 const whole = [Number.isInteger, "a whole number"];
+const between = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const lengths = [(v) => Array.isArray(v) && v.length > 0 && v.every((n) => between(n, 0, 256)), "a list of at least one whole number from 0 to 256"];
+const byte = [(v) => between(v, 0, 255), "a whole number from 0 to 255"];
 // The fields each kind reads. `files` are the ones that name a file.
 const KINDS = {
   proof: { top: { export: text, oracle: text }, world: { spec: text, domain: pair }, candidate: { hex: text } },
+  buffer: { top: { export: text, oracle: text }, world: { spec: text, lengths, fill: byte }, candidate: { hex: text, hints: text } },
   effects: { top: { export: text, hex: text, outputs: object }, world: { t: pair, from: list, to: lists }, candidate: { changes: list } },
   incremental: { top: { oracle: text, baseline: text, layout: object }, world: { pegs: lists, moves: lists }, candidate: { hex: text } },
 };
-const FILES = ["hex", "oracle", "spec"];
+const FILES = ["hex", "hints", "oracle", "spec"];
 
 // Reads experiment.json, and refuses it before anything runs if a field is missing or a file it names cannot be read.
 export const loadExperiment = (dir) => {
@@ -58,8 +62,8 @@ export const loadExperiment = (dir) => {
   }
   try { exp = JSON.parse(source); } catch (e) { stop(`experiment.json is not valid JSON: ${e.message}`); }
   if (exp?.schema !== "reality-lab-experiment-v0") stop(`unknown experiment schema: experiment.json needs "schema": "reality-lab-experiment-v0"`);
-  if (exp.kind !== undefined && exp.kind !== "effects" && exp.kind !== "incremental")
-    stop(`unknown experiment kind ${JSON.stringify(exp.kind)}: use "effects" or "incremental", or leave kind out for proofs`);
+  if (exp.kind !== undefined && !["buffer", "effects", "incremental"].includes(exp.kind))
+    stop(`unknown experiment kind ${JSON.stringify(exp.kind)}: use "buffer", "effects" or "incremental", or leave kind out for proofs`);
   const kind = KINDS[exp.kind ?? "proof"], files = [];
   const need = (where, value, fields) => {
     for (const [name, [good, what]] of Object.entries(fields)) {

@@ -145,7 +145,7 @@ const verifyClone = (repo, { experiments = null, runForks = true } = {}) => {
   for (const t of tests) {
     assert.ok(verify.includes(t) || agent.includes(t), `CI does not run ${t}`);
   }
-  const proofs = allExperiments.filter((e) => JSON.parse(readFileSync(join(repo, e, "experiment.json"), "utf8")).kind === undefined);
+  const proofs = allExperiments.filter((e) => [undefined, "buffer"].includes(JSON.parse(readFileSync(join(repo, e, "experiment.json"), "utf8")).kind));
   assert.deepEqual(agent.filter((c) => c.startsWith("lab.mjs ")).sort(),
     proofs.map((e) => `lab.mjs check ${e} --agent`).sort(), "CI agent job must cover exactly the proof experiments");
 

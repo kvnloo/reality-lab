@@ -6,7 +6,8 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, proveWith } from "./mcp.mjs";
-import { effectsReasons, incrementalReasons, line, oneLine, proofReasons } from "./reasons.mjs";
+import { findBytes, goodSpec, interpret, PAGE, specCases, sweep, v8Runner } from "./buffer.mjs";
+import { bufferReasons, effectsReasons, incrementalReasons, line, oneLine, proofReasons } from "./reasons.mjs";
 import { findZero, isFunction, isMemory, loadExperiment, loadModule, loadOracle, stop, Stop } from "./start.mjs";
 
 const args = process.argv.slice(2);
@@ -37,7 +38,7 @@ const giveUp = (e) => {
 let exp, version;
 try {
   exp = loadExperiment(dir);
-  if (agent && exp.kind) stop(`--agent needs proofs: ${exp.kind} experiments have none, and zero mcp has no trace tool`);
+  if (agent && exp.kind && exp.kind !== "buffer") stop(`--agent needs proofs: ${exp.kind} experiments have none, and zero mcp has no trace tool`);
   version = findZero(ZERO);
 } catch (e) { giveUp(e); }
 const tool = existsSync(ZERO) ? sha(readFileSync(ZERO)) : version;
@@ -258,6 +259,92 @@ const checkIncremental = async () => {
   }
 };
 
+// Asks zero to prove one candidate in one world, on the command line and, with a client, through `zero mcp` too.
+const prove = async (client, wasm, hex, spec, hints) => {
+  // zerolang keeps its own proof cache; bypass it so every run here really calls the solver.
+  // The compiled zero sometimes says REFUTED without a counterexample. Ask again, at most three
+  // times in all, and report it. A refutation that never brings a counterexample still fails its row.
+  let asked = 0;
+  const insist = async (ask) => {
+    for (let i = 1; ; i++) {
+      const p = await ask();
+      asked = Math.max(asked, i);
+      if (p.verdict !== "REFUTED" || p.counterexample || i === 3) return p;
+    }
+  };
+  const cli = await insist(() => zero(["--experimental=prove", "prove", "--target", "wasm32", "--wasm", wasm, "--func", exp.export, "--spec", join(dir, spec),
+    ...(hints ? ["--hints", join(dir, hints)] : []), "--no-cache"]));
+  let proof = cli, viaAgent;
+  if (client) {
+    // The agent gives file names, not packed bytes. The hashes show both sides proved the same thing.
+    try {
+      proof = await insist(() => proveWith(client, { target: "wasm32", hex, func: exp.export, spec, ...(hints && { hints }), no_cache: true }));
+    } catch (e) { proof = { verdict: "ERROR", code: "agent-failed", message: e.message }; }
+    const differs = ["verdict", "code", "code_sha256", "spec_sha256", "vc_set_sha256"].filter((k) => proof[k] !== cli[k]);
+    viaAgent = { cli: cli.verdict, same: differs.length === 0, ...(differs.length && { differs }) };
+  }
+  return { proof, viaAgent, asked };
+};
+const assigned = (proof, name) => {
+  const a = proof.counterexample?.assignments.find((v) => v.name === name);
+  return a && Number(a.value.replace("#", "0"));
+};
+
+const checkBuffers = async (client) => {
+  const oracle = await loadOracle(dir, exp.oracle);
+  for (const [world, w] of Object.entries(exp.worlds)) {
+    let spec;
+    try { spec = JSON.parse(read(w.spec)); } catch (e) { stop(`${w.spec} is not valid JSON: ${e.message}`); }
+    if (!goodSpec(spec)) stop(`${w.spec} must have two params, a ptr and then its length as an int, and one return`);
+    let meaning; // the same for every candidate in this world
+    const compareSpec = () => {
+      const cases = specCases(spec, oracle, w), bad = [];
+      for (let i = 0; i < cases.length; i += 1000) {
+        const file = join(tmp, "cases.json");
+        writeFileSync(file, JSON.stringify({ cases: cases.slice(i, i + 1000).map(({ accept, ...c }) => c) }));
+        const r = zero(["--experimental=prove", "spec-eval", "--target", "wasm32", "--spec", join(dir, w.spec), "--cases", file, "--max-iters", "1000000"]);
+        if (r.cases?.length !== Math.min(1000, cases.length - i)) stop(`zero spec-eval did not evaluate ${w.spec}: ${r.message}`);
+        r.cases.forEach((c, j) => {
+          if (cases[i + j].accept ? !c.ok : c.code !== "ensures-failed") bad.push(`${c.name}: ${c.ok ? "the spec accepts it, the oracle does not" : c.message}`);
+        });
+      }
+      return { cases: cases.length, wrong: bad.length, first: bad[0] ?? null };
+    };
+    for (const [name, cand] of Object.entries(exp.candidates)) {
+      const key = sha([tool, runner, sha(readFileSync(new URL("./buffer.mjs", import.meta.url))), process.version, "buffer", exp.export,
+        ...[cand.hex, cand.hints, w.spec, exp.oracle].map((f) => sha(read(f))), w.lengths.join(), w.fill].join("|"));
+      const cell = join(cache, key + ".json"), reused = !fresh && existsSync(cell);
+      let r;
+      if (reused) r = JSON.parse(readFileSync(cell, "utf8"));
+      else {
+        const wasm = join(tmp, name + ".wasm");
+        const packed = zero(["pack", "--file", join(dir, cand.hex), "--out", wasm]);
+        if (!packed.ok) stop(`${cand.hex}: ${packed.message}`);
+        const instance = new WebAssembly.Instance(loadModule(cand.hex, wasm, { [exp.export]: isFunction, memory: isMemory }));
+        if (instance.exports.memory.buffer.byteLength !== PAGE) stop(`${cand.hex} must have exactly 1 page of memory`);
+        const { proof, viaAgent, asked } = await prove(client, wasm, cand.hex, w.spec, cand.hints);
+        const v8 = v8Runner(instance, exp.export);
+        const { inputs, wrong, firstWrong } = sweep(v8, oracle, w);
+        let replay = null;
+        const at = assigned(proof, "w0_local0"), length = assigned(proof, "w0_local1");
+        if (at !== undefined && length !== undefined) {
+          replay = findBytes(v8, oracle, w, at, length);
+          if (replay.bytes !== null) replay.zero = interpret(zero, wasm, exp.export, replay);
+        }
+        meaning ??= compareSpec();
+        r = { verdict: proof.verdict ?? "ERROR", code: proof.code, solver: proof.solver_version, message: proof.message, ...(asked > 1 && { asked }), agent: viaAgent,
+          inputs, wrong, firstWrong, replay, spec: meaning };
+        if (!client) writeFileSync(cell, JSON.stringify(r)); // an agent run is never reused
+      }
+      const agree = r.verdict === "PROVED" ? r.wrong === 0
+        : r.verdict === "REFUTED" && r.wrong > 0 && r.replay !== null && r.replay.bytes !== null && w.lengths.includes(r.replay.length) && r.replay.v8 === r.replay.zero;
+      const ok = agree && r.spec.wrong === 0 && r.agent?.same !== false && (!cand.expect?.[world] || cand.expect[world] === r.verdict);
+      if (!ok) failed = true;
+      report({ candidate: name, world, ...r, reused, ok }, (row) => bufferReasons(row, { lengths: w.lengths, expect: cand.expect?.[world] }));
+    }
+  }
+};
+
 const checkFunctions = async (client) => {
   const oracle = await loadOracle(dir, exp.oracle);
   for (const [name, cand] of Object.entries(exp.candidates)) {
@@ -273,34 +360,13 @@ const checkFunctions = async (client) => {
         const packed = zero(["pack", "--file", join(dir, cand.hex), "--out", wasm]);
         if (!packed.ok) stop(`${cand.hex}: ${packed.message}`);
         const instance = new WebAssembly.Instance(loadModule(cand.hex, wasm, { [exp.export]: isFunction }));
-        // zerolang keeps its own proof cache; bypass it so every run here really calls the solver.
-        // The compiled zero sometimes says REFUTED without a counterexample. Ask again, at most three
-        // times in all, and report it. A refutation that never brings a counterexample still fails below.
-        let asked = 0;
-        const insist = async (ask) => {
-          for (let i = 1; ; i++) {
-            const p = await ask();
-            asked = Math.max(asked, i);
-            if (p.verdict !== "REFUTED" || p.counterexample || i === 3) return p;
-          }
-        };
-        const cli = await insist(() => zero(["--experimental=prove", "prove", "--target", "wasm32", "--wasm", wasm, "--func", exp.export, "--spec", join(dir, w.spec), "--no-cache"]));
-        let proof = cli, viaAgent;
-        if (client) {
-          // The agent gives file names, not packed bytes. The hashes show both sides proved the same thing.
-          try {
-            proof = await insist(() => proveWith(client, { target: "wasm32", hex: cand.hex, func: exp.export, spec: w.spec, no_cache: true }));
-          } catch (e) { proof = { verdict: "ERROR", code: "agent-failed", message: e.message }; }
-          const differs = ["verdict", "code", "code_sha256", "spec_sha256", "vc_set_sha256"].filter((k) => proof[k] !== cli[k]);
-          viaAgent = { cli: cli.verdict, same: differs.length === 0, ...(differs.length && { differs }) };
-        }
+        const { proof, viaAgent, asked } = await prove(client, wasm, cand.hex, w.spec);
         const run = (x) => instance.exports[exp.export](x) >>> 0;
         let firstWrong = null, wrong = 0;
         for (let x = w.domain[0]; x < w.domain[1]; x++) if (run(x) !== oracle(x)) { wrong++; firstWrong ??= x; }
         let replay = null;
-        const a = proof.counterexample?.assignments.find((v) => v.name === "w0_local0");
-        if (a) {
-          const input = Number(a.value.replace("#", "0"));
+        const input = assigned(proof, "w0_local0");
+        if (input !== undefined) {
           const t = zero(["trace", "--wasm", wasm, "--invoke", exp.export, "--arg", `i32:${input}`, "--json"]);
           replay = { input, expected: oracle(input), v8: run(input), zero: Number(t.values[0].hex) };
         }
@@ -321,6 +387,7 @@ try {
   if (agent) client = await connect(ZERO, dir, Number(process.env.LAB_MCP_TIMEOUT_MS ?? 330_000)).catch((e) => stop(`the agent path did not start: ${e.message}`));
   if (exp.kind === "effects") checkEffects();
   else if (exp.kind === "incremental") await checkIncremental();
+  else if (exp.kind === "buffer") await checkBuffers(client);
   else await checkFunctions(client);
 } catch (e) { failure = { e }; } finally { client?.close(); rmSync(tmp, { recursive: true, force: true }); }
 if (failure) giveUp(failure.e);

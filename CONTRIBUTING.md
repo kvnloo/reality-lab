@@ -21,9 +21,12 @@ A counterexample or a harder world that breaks an existing candidate is as valua
    original experiment folder when you want the challenge to stay open, or propose a new candidate if the experiment
    invites direct competition (for example, beating `grouped`'s step count in `experiments/peg-world`).
 3. **Add a new experiment.** Put it in its own folder under `experiments/<name>/` with `experiment.json`
-   (`"schema": "reality-lab-experiment-v0"`). The engine supports three kinds:
+   (`"schema": "reality-lab-experiment-v0"`). The engine supports four kinds:
    - **Function proofs** (omit `"kind"`): `i32 -> i32` WebAssembly exports proved with `zero prove`, checked exhaustively
      in V8 against an independent `oracle.mjs`, and replayed on counterexamples in V8 and `zero trace`.
+   - **Buffer** (`"kind": "buffer"`): `(address, length) -> i32` exports that read a string and write nothing, proved with
+     loop hints for every string the spec allows. V8 runs strings with one unusual byte against `oracle.mjs`, and
+     counterexamples are replayed in V8 and `zero trace`.
    - **Effects** (`"kind": "effects"`): claims about which declared memory output ranges change between two calls,
      swept in V8 and replayed cold byte-for-byte in V8 and `zero trace`.
    - **Incremental** (`"kind": "incremental"`): stateful updates checked move-by-move against a full-recompute baseline
@@ -39,7 +42,7 @@ A counterexample or a harder world that breaks an existing candidate is as valua
   zerolang's convention. Do not check in output compiled from Rust, C, WAT or another compiler.
 - **Never weaken a check to get a pass.** Do not loosen a spec, drop a failing world or skip replay. If your change
   intentionally alters a verdict, update `expect` in `experiment.json` and explain why.
-- **Every new engine check needs a failing test.** Any change to `lab.mjs`, `mcp.mjs`, `share.mjs` or `start.mjs` must come with a
+- **Every new engine check needs a failing test.** Any change to `buffer.mjs`, `lab.mjs`, `mcp.mjs`, `share.mjs` or `start.mjs` must come with a
   test case that fails when the check is tripped or removed. If a new check can fail a row, give it a plain reason in
   `reasons.mjs` and a case in `test-reasons.mjs`. If it can stop a check from running, call `stop` with what to fix and add a
   case to `test-start.mjs`.
