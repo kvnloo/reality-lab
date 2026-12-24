@@ -65,7 +65,7 @@ try {
   });
   test("it also replays with the reader's engine and without the fork's", () => {
     const d = copyOf(fork);
-    for (const f of ["lab.mjs", "mcp.mjs", "share.mjs"]) rmSync(join(d, f));
+    for (const f of ["lab.mjs", "mcp.mjs", "reasons.mjs", "share.mjs"]) rmSync(join(d, f));
     assert.equal(lab(here, ["replay", d]).status, 0);
   });
   test("recording twice gives the same file", () => {

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { connect, proveWith } from "./mcp.mjs";
+import { effectsReasons, incrementalReasons, line, proofReasons } from "./reasons.mjs";
 
 const args = process.argv.slice(2);
 if (["fork", "record", "replay"].includes(args[0])) process.exit((await import("./share.mjs")).share(args));
@@ -39,6 +40,8 @@ mkdirSync(cache, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), "lab-"));
 const rows = [];
 let failed = false;
+// A failed row also gets one plain line on stderr. The reasons never decide whether it failed.
+const report = (row, why) => { rows.push(row); if (!row.ok) console.error(line(row, why(row))); };
 
 // Kind "effects": which declared memory outputs change when only some arguments change?
 // A claim holds when every pair in the world changes exactly the outputs it names. This is measurement, not proof.
@@ -111,9 +114,10 @@ const checkEffects = () => {
       const agree = r.sameBytes && r.v8.join() === set.join() && r.zero.join() === set.join();
       const ok = agree && (!cand.expect?.[world] || cand.expect[world] === verdict);
       if (!ok) failed = true;
-      rows.push({ candidate: name, world, verdict, pairs: sweep.value.reduce((n, s) => n + s.pairs, 0),
+      report({ candidate: name, world, verdict, pairs: sweep.value.reduce((n, s) => n + s.pairs, 0),
         wrong: sweep.value.reduce((n, s) => n + (s.changed.join() === claim ? 0 : s.pairs), 0),
-        example: { from: first[0], to: first[1], changed: set }, replay: r, reused: sweep.reused && replay.reused, ok });
+        example: { from: first[0], to: first[1], changed: set }, replay: r, reused: sweep.reused && replay.reused, ok },
+        (row) => effectsReasons(row, { changes: cand.changes, expect: cand.expect?.[world] }));
     }
   }
 };
@@ -240,8 +244,9 @@ const checkIncremental = async () => {
       const baseOk = name !== exp.baseline || verdict === "HOLDS";
       const ok = agree && workOk && baseOk && (!cand.expect?.[world] || cand.expect[world] === verdict);
       if (!ok) failed = true;
-      rows.push({ candidate: name, world, verdict, moves: truth.length, wrong: r.wrong, firstWrong: r.firstWrong,
-        steps: r.steps, baselineSteps: r.baselineSteps, ...(cand.incremental && { lessWork }), replay: r.replay, reused: cell.reused, ok });
+      report({ candidate: name, world, verdict, moves: truth.length, wrong: r.wrong, firstWrong: r.firstWrong,
+        steps: r.steps, baselineSteps: r.baselineSteps, ...(cand.incremental && { lessWork }), replay: r.replay, reused: cell.reused, ok },
+        (row) => incrementalReasons(row, { baseline: exp.baseline, expect: cand.expect?.[world] }));
     }
   }
 };
@@ -300,7 +305,7 @@ const checkFunctions = async (client) => {
           && r.replay.v8 === r.replay.zero && r.replay.v8 !== r.replay.expected;
       const ok = agree && r.agent?.same !== false && (!cand.expect?.[world] || cand.expect[world] === r.verdict);
       if (!ok) failed = true;
-      rows.push({ candidate: name, world, ...r, reused, ok });
+      report({ candidate: name, world, ...r, reused, ok }, (row) => proofReasons(row, { domain: w.domain, expect: cand.expect?.[world] }));
     }
   }
 };

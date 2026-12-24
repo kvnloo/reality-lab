@@ -59,12 +59,15 @@ try {
   const bad = (name, how, check, env = {}) => {
     const r = lab("experiments/frame-clock", ["--agent"], { ...fake(name, how), ...env });
     assert.equal(r.status, 1, `${name} must fail`);
+    // Every failed row says why, on one line each, and a passing row says nothing.
+    if (r.rows) assert.equal(r.stderr.match(/^FAILED .+ in .+: /gm)?.length, r.rows.filter((x) => !x.ok).length, r.stderr);
     check(r);
     cases++;
   };
   bad("lies", { reply: 'if (s.report.verdict === "REFUTED") { s.report.verdict = "PROVED"; s.report.code = "ok"; s.exitCode = 0; }' }, (r) => {
     assert.deepEqual(r.row("short", "24s").agent.differs, ["verdict", "code"]);
     assert.equal(r.row("wide", "24s").ok, true, "an honest row still passes");
+    assert.match(r.stderr, /^FAILED short in 24s: .*the proof passed, but V8 and the oracle differ for 3 of 576 inputs, first at 527; zero mcp and the command line gave a different verdict, code$/m);
   });
   // Both files are PROVED here, so only the hashes can tell that the wrong one was proved.
   bad("wrong-file", { request: 'if (a.hex === "short.hex" && a.spec === "288.spec.json") a.hex = "wide.hex";' }, (r) => {
@@ -72,13 +75,17 @@ try {
     assert.equal(r.row("short", "12s").agent.same, false);
     assert.ok(r.row("short", "12s").agent.differs.includes("code_sha256"));
     assert.equal(r.rows.filter((x) => !x.ok).length, 1);
+    assert.match(r.stderr, /^FAILED short in 12s: zero mcp and the command line gave a different code_sha256[^;]*$/m);
   });
   // With no solver zerolang exits 0 and reports ok:true, but nothing was proved.
   bad("no-solving", { request: 'a.solver = "none";' }, (r) => {
     assert.ok(r.rows.every((x) => x.verdict === "ERROR" && !x.ok));
     assert.match(r.rows[0].message, /EMITTED/);
   });
-  bad("refused", { request: 'a.target = "wasm99";' }, (r) => assert.match(r.rows[0].message, /target must be one of/));
+  bad("refused", { request: 'a.target = "wasm99";' }, (r) => {
+    assert.match(r.rows[0].message, /target must be one of/);
+    assert.match(r.stderr, /^FAILED naive in 12s: zero mcp reached no verdict \(ERROR\): .*target must be one of/m);
+  });
   bad("dies", { reply: "c.kill(); process.exit(7);" }, (r) => {
     assert.match(r.rows[0].message, /stopped \(exit 7\)/);
     assert.ok(r.rows.every((x) => !x.ok), "later calls fail too");

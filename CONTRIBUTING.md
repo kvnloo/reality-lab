@@ -40,7 +40,8 @@ A counterexample or a harder world that breaks an existing candidate is as valua
 - **Never weaken a check to get a pass.** Do not loosen a spec, drop a failing world or skip replay. If your change
   intentionally alters a verdict, update `expect` in `experiment.json` and explain why.
 - **Every new engine check needs a failing test.** Any change to `lab.mjs`, `mcp.mjs` or `share.mjs` must come with a
-  test case that fails when the check is tripped or removed.
+  test case that fails when the check is tripped or removed. If a new check can fail a row, give it a plain reason in
+  `reasons.mjs` and a case in `test-reasons.mjs`.
 - **Keep experiments self-contained.** No symlinks, no files outside the experiment folder, no absolute paths, and do not
   commit `.lab/` caches, `result.json` or `fork.json`.
 - **Keep third-party licenses and attribution.** If an experiment includes an upstream file (as
